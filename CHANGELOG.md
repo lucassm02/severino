@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-23
+
 ### Added
 
 - WSL calls go through Severino: a small agent in the chosen distros brings them to Windows, in any networking mode. Web routes work there too, apps on Windows can be reached, HTTPS, rules and passwords apply, and the calls show up in Requests, marked **WSL**. Settings › WSL shows the agent, the active names and what was left out and why. While Severino is open, WSL does not shut the distro down for being idle.
@@ -132,7 +134,8 @@ First published version.
 - Installer for Windows 10 and 11, 64-bit.
 - Website at <https://lucassm02.github.io/severino/>, in English and Portuguese, with an intro video and social media images.
 
-[Unreleased]: https://github.com/lucassm02/severino/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/lucassm02/severino/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/lucassm02/severino/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/lucassm02/severino/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/lucassm02/severino/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/lucassm02/severino/compare/v0.5.1...v0.6.0

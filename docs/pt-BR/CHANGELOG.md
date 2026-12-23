@@ -8,6 +8,8 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-23
+
 ### Adicionado
 
 - As chamadas do WSL passam pelo Severino: um agente pequeno nas distros escolhidas as traz até o Windows, em qualquer modo de rede. As rotas web também funcionam lá, dá para chamar apps do Windows, HTTPS, regras e senhas valem, e as chamadas aparecem em Requisições com o selo **WSL**. Configurações › WSL mostra o agente, os nomes ativos e o que ficou de fora, com o motivo. Com o Severino aberto, o WSL não desliga a distro por inatividade.
@@ -132,7 +134,8 @@ Primeira versão publicada.
 - Instalador para Windows 10 e 11, 64 bits.
 - Site em <https://lucassm02.github.io/severino/>, em inglês e em português, com vídeo de apresentação e imagens para redes sociais.
 
-[Unreleased]: https://github.com/lucassm02/severino/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/lucassm02/severino/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/lucassm02/severino/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/lucassm02/severino/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/lucassm02/severino/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/lucassm02/severino/compare/v0.5.1...v0.6.0
