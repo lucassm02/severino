@@ -20,7 +20,7 @@ public sealed class RouteService(ConfigService config, Dns.ExternalHosts? extern
     {
         var errors = Validate(route);
         if (!errors.IsValid)
-            throw new ArgumentException(errors.Domain ?? errors.Path ?? errors.Target, nameof(route));
+            throw new ArgumentException(errors.Domain ?? errors.Path ?? errors.Target ?? errors.Host, nameof(route));
 
         var saved = route with { Domain = RouteRules.Normalize(route.Domain)!, Path = RouteRules.NormalizePath(route.Path)!, Group = route.Group.Trim() };
         config.Update(c =>

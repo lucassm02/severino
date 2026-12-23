@@ -107,6 +107,35 @@ public sealed class RouteRulesTests
         Assert.Same(root, RouteRules.Find([root, api, v2], "meuapp.sev"));
     }
 
+    [Theory]
+    [InlineData("api.empresa.com", "api.empresa.com")]
+    [InlineData(" API.Empresa.com:8443 ", "api.empresa.com:8443")]
+    [InlineData("pedidos", "pedidos")]
+    [InlineData("meu_app.interno", "meu_app.interno")]
+    [InlineData("10.0.0.5:80", "10.0.0.5:80")]
+    [InlineData("[::1]:3000", "[::1]:3000")]
+    [InlineData("ação.com", "xn--ao-siap.com")]
+    public void A_host_written_by_hand_is_a_name_or_ip_with_or_without_a_port(string host, string expected)
+    {
+        Assert.Equal(expected, RouteRules.NormalizeHostHeader(host));
+        Assert.True(RouteRules.Validate(Route("meuapp.sev") with { HostHeader = host }, [], 80).IsValid);
+    }
+
+    [Theory]
+    [InlineData("http://api.empresa.com")]
+    [InlineData("api.empresa.com/v1")]
+    [InlineData("ana@api.empresa.com")]
+    [InlineData("api empresa")]
+    [InlineData("api.empresa.com:porta")]
+    [InlineData("api.empresa.com:99999")]
+    [InlineData("a\r\nX-Injetado: 1")]
+    [InlineData(":8080")]
+    public void Anything_else_is_not_a_host(string host)
+    {
+        Assert.Null(RouteRules.NormalizeHostHeader(host));
+        Assert.NotNull(RouteRules.Validate(Route("meuapp.sev") with { HostHeader = host }, [], 80).Host);
+    }
+
     [Fact]
     public void Active_domains_are_enabled_distinct_normalized_and_sorted()
     {

@@ -5,9 +5,9 @@ using Severino.Core.Resources;
 
 namespace Severino.Core.Routes;
 
-public sealed record RouteErrors(string? Domain, string? Target, string? Path = null, string? Rules = null, string? Access = null)
+public sealed record RouteErrors(string? Domain, string? Target, string? Path = null, string? Rules = null, string? Access = null, string? Host = null)
 {
-    public bool IsValid => Domain is null && Target is null && Path is null && Rules is null && Access is null;
+    public bool IsValid => Domain is null && Target is null && Path is null && Rules is null && Access is null && Host is null;
 }
 
 /// <summary>Validation shared by the route form and the proxy.</summary>
@@ -44,7 +44,8 @@ public static class RouteRules
         else if (IsLoop(target, domain, routes, proxyPort, httpsPort))
             targetError = Strings.Route_Loop;
 
-        return new RouteErrors(domainError, targetError, pathError, ValidateRules(route.Rules), ValidateAccess(route.Access));
+        return new RouteErrors(domainError, targetError, pathError, ValidateRules(route.Rules), ValidateAccess(route.Access),
+            string.IsNullOrWhiteSpace(route.HostHeader) || NormalizeHostHeader(route.HostHeader) is not null ? null : Strings.Route_BadHost);
     }
 
     /// <summary>The first reason the access cannot be used, or null. Secrets come already hashed.</summary>
@@ -66,6 +67,20 @@ public static class RouteRules
             default:
                 return null;
         }
+    }
+
+    /// <summary>
+    /// A Host header written by hand: a name or IP, with a port or not, as it goes on the wire
+    /// ("ação.com" becomes punycode). Null when there is none, or it cannot be one.
+    /// </summary>
+    public static string? NormalizeHostHeader(string? host)
+    {
+        var value = (host ?? "").Trim();
+        if (value.Length == 0 || value.Any(c => c is '/' or '\\' or '?' or '#' or '@' or '%' || char.IsWhiteSpace(c) || char.IsControl(c))
+            || !Uri.TryCreate("http://" + value, UriKind.Absolute, out var uri) || uri.HostNameType == UriHostNameType.Unknown || uri.Host.Length == 0)
+            return null;
+        var name = uri.HostNameType == UriHostNameType.IPv6 ? uri.Host : uri.IdnHost;
+        return value.EndsWith($":{uri.Port}", StringComparison.Ordinal) ? $"{name}:{uri.Port}" : name;
     }
 
     /// <summary>The statuses a simulated failure may answer with.</summary>

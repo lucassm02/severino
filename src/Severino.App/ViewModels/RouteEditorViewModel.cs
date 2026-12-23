@@ -78,7 +78,8 @@ public sealed partial class RouteEditorViewModel : ObservableObject
         }
         Https = _original.Https;
         RedirectToHttps = _original.RedirectToHttps;
-        PreserveHost = _original.PreserveHost;
+        HostHeader = _original.HostHeader;
+        HostMode = HostHeader.Length > 0 ? TargetHostMode.Custom : _original.PreserveHost ? TargetHostMode.Original : TargetHostMode.Target;
         IgnoreTargetCertErrors = _original.IgnoreTargetCertErrors;
         NotifyHealth = _original.NotifyHealth;
         Rules = new RulesEditorViewModel(_original.Rules);
@@ -93,7 +94,7 @@ public sealed partial class RouteEditorViewModel : ObservableObject
         GroupSuggestions = routes.Groups;
         Environment = _original.Environment;
         EnvironmentSuggestions = routes.EnvironmentNames;
-        ShowAdvanced = PreserveHost || IgnoreTargetCertErrors || NotifyHealth || Notes.Length > 0;
+        ShowAdvanced = HostMode != TargetHostMode.Target || IgnoreTargetCertErrors || NotifyHealth || Notes.Length > 0;
         ShowRules = _original.Rules.HasAny();
         UpdateHttpsRules();
         IsReady = true;
@@ -198,8 +199,30 @@ public sealed partial class RouteEditorViewModel : ObservableObject
     partial void OnIsFolderChanged(bool value) => OnTargetChanged();
     partial void OnFolderPathChanged(string value) => OnTargetChanged();
 
+    /// <summary>The Host the target gets: its own, the one the client called, or one written here.</summary>
     [ObservableProperty]
-    public partial bool PreserveHost { get; set; }
+    [NotifyPropertyChangedFor(nameof(IsTargetHost), nameof(IsOriginalHost), nameof(IsCustomHost), nameof(HostHint))]
+    public partial TargetHostMode HostMode { get; set; }
+
+    public bool IsTargetHost { get => HostMode == TargetHostMode.Target; set { if (value) HostMode = TargetHostMode.Target; } }
+    public bool IsOriginalHost { get => HostMode == TargetHostMode.Original; set { if (value) HostMode = TargetHostMode.Original; } }
+    public bool IsCustomHost { get => HostMode == TargetHostMode.Custom; set { if (value) HostMode = TargetHostMode.Custom; } }
+
+    public string HostHint => HostMode switch
+    {
+        TargetHostMode.Original => Strings.RouteForm_HostOriginalHint,
+        TargetHostMode.Custom => Strings.RouteForm_HostCustomHint,
+        _ => Strings.RouteForm_HostTargetHint,
+    };
+
+    [ObservableProperty]
+    public partial string HostHeader { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string? HostError { get; set; }
+
+    partial void OnHostHeaderChanged(string value) => HostError = null;
+    partial void OnHostModeChanged(TargetHostMode value) => HostError = null;
 
     [ObservableProperty]
     public partial bool IgnoreTargetCertErrors { get; set; }
@@ -438,7 +461,10 @@ public sealed partial class RouteEditorViewModel : ObservableObject
         AccessError = errors.Access;
         if (errors.Access is not null)
             ShowAccess = true;
-        if (!errors.IsValid || TargetError is not null)
+        HostError = errors.Host ?? (IsCustomHost && string.IsNullOrWhiteSpace(HostHeader) ? Strings.RouteForm_HostRequired : null);
+        if (HostError is not null)
+            ShowAdvanced = true;
+        if (!errors.IsValid || TargetError is not null || HostError is not null)
             return;
 
         // The lookup may still be running if the user typed and saved quickly; a name that turns
@@ -489,7 +515,8 @@ public sealed partial class RouteEditorViewModel : ObservableObject
         SpaFallback = IsFolder && SpaFallback,
         Https = Https,
         RedirectToHttps = Https && RedirectToHttps,
-        PreserveHost = PreserveHost,
+        PreserveHost = IsOriginalHost,
+        HostHeader = IsCustomHost ? (HostHeader ?? "").Trim() : "",
         IgnoreTargetCertErrors = IgnoreTargetCertErrors,
         Notes = Notes ?? "",
         Path = Path,
@@ -582,4 +609,12 @@ public sealed partial class RouteEditorViewModel : ObservableObject
         {
         }
     }
+}
+
+/// <summary>Which Host a route sends to its target.</summary>
+public enum TargetHostMode
+{
+    Target,
+    Original,
+    Custom,
 }

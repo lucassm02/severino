@@ -67,6 +67,39 @@ public sealed class RouteEditorTests : IDisposable
     }
 
     [Fact]
+    public async Task The_host_sent_to_the_target_is_chosen_in_the_form()
+    {
+        var form = Open();
+        form.Domain = "api.sev";
+        Assert.True(form.IsTargetHost);
+
+        form.IsCustomHost = true;
+        await form.SaveCommand.ExecuteAsync(null);
+        Assert.NotNull(form.HostError);
+        Assert.Empty(_config.Current.Routes);
+
+        form.HostHeader = "api.empresa.com/v1";
+        await form.SaveCommand.ExecuteAsync(null);
+        Assert.NotNull(form.HostError);
+        Assert.True(form.ShowAdvanced);
+
+        form.HostHeader = " api.empresa.com ";
+        Assert.Null(form.HostError);
+        await form.SaveCommand.ExecuteAsync(null);
+        var route = Assert.Single(_config.Current.Routes);
+        Assert.Equal(("api.empresa.com", false), (route.HostHeader, route.PreserveHost));
+
+        // Reading it back, and leaving it for another choice.
+        var again = Open(route);
+        Assert.True(again.IsCustomHost && again.ShowAdvanced);
+        again.IsOriginalHost = true;
+        await again.SaveCommand.ExecuteAsync(null);
+        route = Assert.Single(_config.Current.Routes);
+        Assert.Equal(("", true), (route.HostHeader, route.PreserveHost));
+        Assert.True(Open(route).IsOriginalHost);
+    }
+
+    [Fact]
     public void A_database_port_suggests_a_service()
     {
         var form = Open();

@@ -8,6 +8,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Routes can send the target a Host written by hand, for an Ingress or a server that chooses the site by name. It sits with the other two choices, the target's and the original, in **Advanced › Host sent to the target**.
+- Apps on a route that takes its path out get `X-Forwarded-Prefix`, which many frameworks use to build links.
+- Request details show the redirects, cookies and HSTS as the app sent them, when Severino changed them.
+
+### Changed
+
+- The browser no longer gets the HSTS an app sends: it would keep forcing HTTPS after you turn it off. A header rule can still send it.
+
+### Fixed
+
+- Redirects with the app's own address, like `http://localhost:3000/login`, keep the browser on the route, over HTTPS too. On a route that takes its path out, the path comes back.
+- Cookies for `localhost` or another domain, which the browser refused, are now accepted, and their path follows the route's.
+- Header rules for `X-Forwarded-*` work: they were overwritten.
+
 ## [0.8.0] - 2026-12-23
 
 ### Added

@@ -716,6 +716,9 @@ Update Severino or move the file:
   <data name="Requests_BodyOpen" xml:space="preserve">
     <value>Still in progress: the body shows up when it ends.</value>
   </data>
+  <data name="Requests_Changed" xml:space="preserve">
+    <value>As the app sent it, before Severino changed it</value>
+  </data>
   <data name="Requests_Clear" xml:space="preserve">
     <value>Clear</value>
   </data>
@@ -854,8 +857,32 @@ Update Severino or move the file:
   <data name="RouteForm_GroupName" xml:space="preserve">
     <value>Group</value>
   </data>
+  <data name="RouteForm_Host" xml:space="preserve">
+    <value>Host sent to the target</value>
+  </data>
+  <data name="RouteForm_HostCustom" xml:space="preserve">
+    <value>Another</value>
+  </data>
+  <data name="RouteForm_HostCustomHint" xml:space="preserve">
+    <value>For a server that chooses the site by name, like an Ingress or a shared server. Over HTTPS, the certificate is asked for by this name too.</value>
+  </data>
   <data name="RouteForm_HostName" xml:space="preserve">
     <value>Target host</value>
+  </data>
+  <data name="RouteForm_HostOriginal" xml:space="preserve">
+    <value>The original</value>
+  </data>
+  <data name="RouteForm_HostOriginalHint" xml:space="preserve">
+    <value>The name the browser called. For apps that build absolute URLs, or that check whether the form came from their own site.</value>
+  </data>
+  <data name="RouteForm_HostRequired" xml:space="preserve">
+    <value>Enter the Host to send.</value>
+  </data>
+  <data name="RouteForm_HostTarget" xml:space="preserve">
+    <value>The target's</value>
+  </data>
+  <data name="RouteForm_HostTargetHint" xml:space="preserve">
+    <value>Vite and webpack like it, and it suits most apps.</value>
   </data>
   <data name="RouteForm_HostTip" xml:space="preserve">
     <value>localhost, an IP or a DNS name</value>
@@ -871,12 +898,6 @@ Update Severino or move the file:
   </data>
   <data name="RouteForm_PortsTip" xml:space="preserve">
     <value>Ports with a program listening right now</value>
-  </data>
-  <data name="RouteForm_PreserveHost" xml:space="preserve">
-    <value>Keep the original Host</value>
-  </data>
-  <data name="RouteForm_PreserveHostHint" xml:space="preserve">
-    <value>For apps that build absolute URLs. Off, the target gets its own host, which Vite and webpack like.</value>
   </data>
   <data name="RouteForm_Redirect" xml:space="preserve">
     <value>Redirect HTTP to HTTPS</value>

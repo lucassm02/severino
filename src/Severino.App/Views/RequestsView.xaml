@@ -450,6 +450,10 @@
                                     <ItemsControl ItemsSource="{Binding RequestHeaders}" ItemTemplate="{StaticResource Header}" />
                                     <ui:TextBlock Margin="0,12,0,6" FontTypography="BodyStrong" Text="{x:Static res:Strings.Requests_Received}" />
                                     <ItemsControl ItemsSource="{Binding ResponseHeaders}" ItemTemplate="{StaticResource Header}" />
+                                    <StackPanel Margin="0,12,0,0" Visibility="{Binding HasChanged, Converter={StaticResource TrueToVisible}}">
+                                        <ui:TextBlock Margin="0,0,0,6" FontTypography="BodyStrong" TextWrapping="Wrap" Text="{x:Static res:Strings.Requests_Changed}" />
+                                        <ItemsControl ItemsSource="{Binding ChangedHeaders}" ItemTemplate="{StaticResource Header}" />
+                                    </StackPanel>
                                 </StackPanel>
                             </ScrollViewer>
                         </TabItem>

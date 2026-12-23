@@ -37,6 +37,7 @@ public sealed record ExportedRoute
     public bool Https { get; set; }
     public bool RedirectToHttps { get; set; }
     public bool PreserveHost { get; set; }
+    public string HostHeader { get; set; } = "";
     public bool IgnoreTargetCertErrors { get; set; }
     public string Notes { get; set; } = "";
     public string Path { get; set; } = "";
@@ -75,6 +76,7 @@ public static class RouteTransfer
                 Https = r.Https,
                 RedirectToHttps = r.RedirectToHttps,
                 PreserveHost = r.PreserveHost,
+                HostHeader = r.HostHeader,
                 IgnoreTargetCertErrors = r.IgnoreTargetCertErrors,
                 Notes = r.Notes,
                 Path = r.Path,
@@ -126,6 +128,7 @@ public static class RouteTransfer
         Https = exported.Https,
         RedirectToHttps = exported.Https && exported.RedirectToHttps,
         PreserveHost = exported.PreserveHost,
+        HostHeader = (exported.HostHeader ?? "").Trim(),
         IgnoreTargetCertErrors = exported.IgnoreTargetCertErrors,
         Notes = exported.Notes ?? "",
         Path = exported.Path ?? "",
@@ -160,7 +163,7 @@ public static class RouteTransfer
             var errors = RouteRules.Validate(route, routes, httpPort, httpsPort, services);
             if (!errors.IsValid)
             {
-                invalid.Add(new(route.Domain.Length > 0 ? route.Domain : Strings.Transfer_NoDomain, errors.Domain ?? errors.Path ?? errors.Target ?? ""));
+                invalid.Add(new(route.Domain.Length > 0 ? route.Domain : Strings.Transfer_NoDomain, errors.Domain ?? errors.Path ?? errors.Target ?? errors.Host ?? ""));
                 continue;
             }
 

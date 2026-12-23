@@ -1,4 +1,3 @@
-using System.Globalization;
 using Severino.Core.Configuration;
 using Severino.Core.Routes;
 using Yarp.ReverseProxy.Configuration;
@@ -15,8 +14,11 @@ public static class ProxyConfigMapper
     /// <summary>On a service's internal routes: the service's id, for the request log.</summary>
     public const string ServiceKey = "severino.service";
 
-    /// <summary>On a route that takes its path out before forwarding: how many segments that is.</summary>
+    /// <summary>On a route that takes its path out before forwarding: that path.</summary>
     public const string StripKey = "severino.strip";
+
+    /// <summary>On a route with a Host of its own for the target.</summary>
+    public const string HostKey = "severino.host";
 
     /// <summary>
     /// YARP's own limit for a silent connection, out of the way: it would also cut an idle WebSocket
@@ -45,19 +47,24 @@ public static class ProxyConfigMapper
             // "/api" takes "/api" and everything below it; routing precedence puts the longer,
             // literal path ahead of the domain's catch-all.
             var path = RouteRules.NormalizePath(route.Path) ?? "";
+            var stripped = route.StripPath ? path : "";
+            var host = RouteRules.NormalizeHostHeader(route.HostHeader);
             var transforms = new List<IReadOnlyDictionary<string, string>>();
             // Off by default YARP sends the destination's Host, which keeps Vite and webpack-dev-server
             // happy; X-Forwarded-Host still carries the original.
-            if (route.PreserveHost)
+            if (route.PreserveHost && host is null)
                 transforms.Add(new Dictionary<string, string> { ["RequestHeaderOriginalHost"] = "true" });
-            if (route.StripPath && path.Length > 0)
-                transforms.Add(new Dictionary<string, string> { ["PathRemovePrefix"] = path });
+            if (stripped.Length > 0)
+                transforms.Add(new Dictionary<string, string> { ["PathRemovePrefix"] = stripped });
+            transforms.AddRange(ForwardedHeaders(stripped));
             // The route's own headers.
             transforms.AddRange(HeaderTransforms(route.Rules));
 
             var metadata = new Dictionary<string, string> { [DomainKey] = domain, [TargetKey] = target.ToString() };
-            if (route.StripPath && path.Length > 0)
-                metadata[StripKey] = path.Count(c => c == '/').ToString(CultureInfo.InvariantCulture);
+            if (stripped.Length > 0)
+                metadata[StripKey] = stripped;
+            if (host is not null)
+                metadata[HostKey] = host;
 
             yarpRoutes.Add(new RouteConfig
             {
@@ -71,7 +78,7 @@ public static class ProxyConfigMapper
             clusters.Add(new ClusterConfig
             {
                 ClusterId = id,
-                Destinations = new Dictionary<string, DestinationConfig> { ["target"] = new() { Address = target.ToString() } },
+                Destinations = new Dictionary<string, DestinationConfig> { ["target"] = new() { Address = target.ToString(), Host = host } },
                 HttpRequest = new ForwarderRequestConfig { ActivityTimeout = ActivityTimeout },
                 HttpClient = new HttpClientConfig { DangerousAcceptAnyServerCertificate = route.IgnoreTargetCertErrors },
             });
@@ -91,6 +98,7 @@ public static class ProxyConfigMapper
 
                 // The app's Host goes on to the destination, as it does through the tunnel.
                 var transforms = new List<IReadOnlyDictionary<string, string>> { new Dictionary<string, string> { ["RequestHeaderOriginalHost"] = "true" } };
+                transforms.AddRange(ForwardedHeaders(""));
                 transforms.AddRange(HeaderTransforms(service.Rules));
 
                 yarpRoutes.Add(new RouteConfig
@@ -115,6 +123,18 @@ public static class ProxyConfigMapper
 
     /// <summary>The internal route of one HTTP port of a service.</summary>
     public static string ServiceRouteId(ServiceRoute service, int port) => $"svc-{service.Id:N}-{port}";
+
+    /// <summary>
+    /// The X-Forwarded headers, written out so they come before the rules: YARP adds its own last,
+    /// over a rule for the same header. An app that builds links reads the path taken out of its
+    /// requests from X-Forwarded-Prefix.
+    /// </summary>
+    private static IEnumerable<IReadOnlyDictionary<string, string>> ForwardedHeaders(string stripped)
+    {
+        yield return new Dictionary<string, string> { ["X-Forwarded"] = "Set" };
+        if (stripped.Length > 0)
+            yield return new Dictionary<string, string> { ["RequestHeader"] = "X-Forwarded-Prefix", ["Set"] = stripped };
+    }
 
     /// <summary>The rules' headers as YARP transforms: an empty value takes the header out.</summary>
     private static IEnumerable<IReadOnlyDictionary<string, string>> HeaderTransforms(TrafficRules rules)

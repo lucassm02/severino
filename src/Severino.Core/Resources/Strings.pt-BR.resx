@@ -192,6 +192,9 @@
   <data name="Refresh_Stopped" xml:space="preserve">
     <value>parados: {0}</value>
   </data>
+  <data name="Route_BadHost" xml:space="preserve">
+    <value>Informe um nome ou um IP, com porta ou não, como api.empresa.com ou api.empresa.com:8080.</value>
+  </data>
   <data name="Route_BadPath" xml:space="preserve">
     <value>Use um caminho como /api ou /v1/pedidos: letras, números, - . _ e ~.</value>
   </data>

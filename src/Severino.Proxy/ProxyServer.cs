@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography.X509Certificates;
@@ -265,6 +264,11 @@ public sealed class ProxyServer(ILoggerFactory loggerFactory, Func<string, X509C
                 Proxy.AnswerTimeout.Answered(context.HttpContext);
                 return ValueTask.CompletedTask;
             });
+            // First, so the route's header rules have the last word.
+            var metadata = transforms.Route.Metadata!;
+            var addresses = new PublicAddresses(new Uri(metadata[ProxyConfigMapper.TargetKey]),
+                metadata.GetValueOrDefault(ProxyConfigMapper.HostKey), metadata.GetValueOrDefault(ProxyConfigMapper.StripKey) ?? "");
+            transforms.ResponseTransforms.Insert(0, new AnswerTransform(addresses));
         });
         builder.Services.AddSingleton<IForwarderHttpClientFactory, ProxyHttpClientFactory>();
 
@@ -325,7 +329,7 @@ public sealed class ProxyServer(ILoggerFactory loggerFactory, Func<string, X509C
     {
         var request = context.HttpContext.Request;
         var route = context.HttpContext.GetReverseProxyFeature().Route.Config;
-        var skip = int.Parse(route.Metadata!.GetValueOrDefault(ProxyConfigMapper.StripKey) ?? "0", CultureInfo.InvariantCulture);
+        var skip = route.Metadata!.GetValueOrDefault(ProxyConfigMapper.StripKey)?.Count(c => c == '/') ?? 0;
 
         // "/admin%2Fusers" is not below /admin here, but a server that decodes %2F would say it is.
         // When /admin is another route, maybe with a password, the target gets what it always got: "%252F".

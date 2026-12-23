@@ -23,6 +23,9 @@ public sealed record RequestDetails
     /// <summary>The whole address the server was asked for, as it went out; null when nothing was forwarded.</summary>
     public string? Sent { get; init; }
 
+    /// <summary>Response headers as the app sent them, when Severino changed or took them out (see <see cref="AnswerTransform"/>).</summary>
+    public IReadOnlyList<KeyValuePair<string, string>> Changed { get; init; } = [];
+
     /// <summary>Why the server did not answer, in a sentence; null when it did.</summary>
     public string? Problem { get; init; }
 

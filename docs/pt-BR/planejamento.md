@@ -200,8 +200,9 @@ Ajustes pensados para dev:
 - **Timeout longo.** O destino tem 10 minutos para começar a responder. Um breakpoint no backend segura a requisição, e o padrão de 100 segundos devolveria 504 no meio da depuração. Depois que a resposta começa não há limite: WebSocket e SSE podem ficar parados. O gRPC não tem esse limite, porque define os próprios prazos.
 - **Caminho sem alteração.** O destino recebe o caminho como o cliente o escreveu, com `%2F` e tudo. `.` e `..` são resolvidos antes. Se um `%2F` levaria a outra rota do mesmo domínio, vai como `%252F`, para ninguém contornar a senha dela.
 - **Sem limite de corpo.** O limite de tamanho da requisição fica desligado, para permitir uploads grandes.
-- **Host reescrito por padrão.** O Host vai como o do destino, acompanhado de `X-Forwarded-Host/Proto/For`. Isso agrada o Vite e o webpack-dev-server, que bloqueiam Host desconhecido. A opção "Preservar Host original" cobre apps que geram URLs absolutas.
-- **Redirecionamento temporário.** HTTP→HTTPS usa 307, nunca 301, e o proxy nunca envia HSTS. Os dois ficam gravados no navegador e viram dor de cabeça quando você desliga o HTTPS.
+- **Host reescrito por padrão.** O Host vai como o do destino, acompanhado de `X-Forwarded-Host/Proto/For`. Isso agrada o Vite e o webpack-dev-server, que bloqueiam Host desconhecido. Em "Host enviado ao destino", a rota pode mandar o original, para apps que geram URLs absolutas, ou outro escrito à mão ([Fase 14](specs/fase-14-respostas.md)).
+- **Respostas com o endereço da rota.** Redirecionamentos e cookies que o app manda com o próprio endereço, como `http://localhost:3000/login`, chegam ao navegador com o da rota.
+- **Redirecionamento temporário.** HTTP→HTTPS usa 307, nunca 301, e o proxy nunca envia HSTS, nem o que vem do app. Os dois ficam gravados no navegador e viram dor de cabeça quando você desliga o HTTPS.
 - **Páginas de erro próprias.** Domínio desconhecido mostra um 404 com a lista de rotas. Destino fora do ar mostra um 502 dizendo `meuapp.sev → 127.0.0.1:3000 não respondeu. Seu servidor está rodando?`. HTTPS que falhou e destino que não fala HTTP têm textos próprios.
 - **Proteção contra loop.** O destino não pode ser o próprio proxy.
 
@@ -264,6 +265,7 @@ Fica em `%LOCALAPPDATA%\Severino\config.json`, com as últimas 5 versões guarda
       "https": true,
       "redirectToHttps": true,
       "preserveHost": false,
+      "hostHeader": "",
       "ignoreTargetCertErrors": false,
       "notes": ""
     }

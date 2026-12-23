@@ -8,6 +8,22 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 
 ## [Unreleased]
 
+### Adicionado
+
+- A rota pode mandar ao destino um Host escrito à mão, para um Ingress ou um servidor que escolhe o site pelo nome. Fica junto das outras duas opções, o do destino e o original, em **Avançado › Host enviado ao destino**.
+- Apps em rotas que retiram o caminho recebem `X-Forwarded-Prefix`, que muitos frameworks usam para montar links.
+- Os detalhes da requisição mostram redirecionamentos, cookies e HSTS como o app enviou, quando o Severino os alterou.
+
+### Alterado
+
+- O navegador não recebe mais o HSTS que um app envia: ele continuaria forçando o HTTPS depois de você desligar. Uma regra de cabeçalho ainda pode enviá-lo.
+
+### Corrigido
+
+- Redirecionamentos com o endereço do próprio app, como `http://localhost:3000/login`, mantêm o navegador na rota, também por HTTPS. Numa rota que retira o caminho, ele volta.
+- Cookies para `localhost` ou outro domínio, que o navegador recusava, agora são aceitos, e o caminho deles segue o da rota.
+- Regras de cabeçalho para `X-Forwarded-*` funcionam: antes eram sobrescritas.
+
 ## [0.8.0] - 2026-12-23
 
 ### Adicionado

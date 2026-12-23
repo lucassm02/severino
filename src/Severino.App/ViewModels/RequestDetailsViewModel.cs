@@ -93,6 +93,12 @@ public sealed partial class RequestDetailsViewModel : ObservableObject
     [ObservableProperty]
     public partial IReadOnlyList<HeaderLine> ResponseHeaders { get; private set; } = [];
 
+    /// <summary>As the app sent them, when Severino changed or took them out: a redirect or cookie with the app's own address, HSTS.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<HeaderLine> ChangedHeaders { get; private set; } = [];
+
+    public bool HasChanged => Item.Entry.Details?.Changed.Count > 0;
+
     public bool HasHidden { get; }
 
     [ObservableProperty]
@@ -119,6 +125,7 @@ public sealed partial class RequestDetailsViewModel : ObservableObject
         var details = Item.Entry.Details;
         RequestHeaders = Lines(details?.RequestHeaders);
         ResponseHeaders = Lines(details?.ResponseHeaders);
+        ChangedHeaders = Lines(details?.Changed);
     }
 
     private IReadOnlyList<HeaderLine> Lines(IReadOnlyList<KeyValuePair<string, string>>? headers) =>

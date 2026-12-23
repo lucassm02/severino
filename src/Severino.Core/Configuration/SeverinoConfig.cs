@@ -130,6 +130,9 @@ public sealed record RouteEntry
     public bool Https { get; set; }
     public bool RedirectToHttps { get; set; }
     public bool PreserveHost { get; set; }
+
+    /// <summary>The Host the target gets, like "api.empresa.com"; empty for the target's own, or the original with <see cref="PreserveHost"/>.</summary>
+    public string HostHeader { get; set; } = "";
     public bool IgnoreTargetCertErrors { get; set; }
     public string Notes { get; set; } = "";
 

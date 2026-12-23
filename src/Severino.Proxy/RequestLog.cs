@@ -91,6 +91,7 @@ public sealed class RequestLog
     private static readonly object RouteKey = new();
     private static readonly object SentKey = new();
     private static readonly object ProblemKey = new();
+    private static readonly object ChangedKey = new();
     private static readonly object UpdateKey = new();
 
     /// <summary>Browsers try a failed handshake two or three times in a row: one line is enough.</summary>
@@ -128,6 +129,15 @@ public sealed class RequestLog
         context.Items[SentKey] = address.OriginalString;
         // Now, not with the answer: a request that hangs says who it is waiting for.
         (context.Items[UpdateKey] as Action)?.Invoke();
+    }
+
+    /// <summary>A header of the answer that did not reach the client as the app sent it, up to <see cref="HeaderLimit"/> in all.</summary>
+    internal static void MarkChanged(HttpContext context, string name, string original)
+    {
+        if (context.Items[ChangedKey] is not List<KeyValuePair<string, string>> changed)
+            context.Items[ChangedKey] = changed = [];
+        if (changed.Sum(c => c.Key.Length + c.Value.Length) + name.Length + original.Length <= HeaderLimit)
+            changed.Add(new(name, original));
     }
 
     /// <summary>Why the target did not answer.</summary>
@@ -278,6 +288,7 @@ public sealed class RequestLog
                 Target = proxied?.ProxiedDestination?.Model.Config.Address ?? context.Items[FolderKey] as string,
                 Sent = context.Items[SentKey] as string,
                 Problem = context.Items[ProblemKey] as string,
+                Changed = context.Items[ChangedKey] is List<KeyValuePair<string, string>> changed ? [.. changed] : [],
                 RouteId = routeId ?? context.Items[RouteKey] as Guid?,
                 RequestBytes = requestTap?.Count ?? request.ContentLength ?? 0,
                 ResponseBytes = responseTap?.Count ?? 0,
