@@ -4,6 +4,8 @@ Ideias discutidas e deixadas para depois, sem decisão tomada. Nenhuma tem spec 
 
 ## WSL com HTTPS, regras e segurança
 
+**Resolvida em 2026-12-23** pela [Fase 12](specs/fase-12-agente-wsl.md): um agente que só repassa, com o proxy continuando no Windows, no lugar do agente completo da ideia 5. O texto abaixo fica como registro do que foi considerado.
+
 Registrado em 2026-10-13. Hoje, na distro, o iptables leva o app direto ao destino do serviço, sem passar pelo Windows. Por isso as portas HTTP dos serviços não têm HTTPS do Severino, regras nem segurança dentro do WSL, e as rotas (`meuapp.sev`) nem existem lá. Antes de escolher, falta saber dois pontos: onde os apps costumam rodar (Windows, WSL ou cluster) e qual modo de rede o WSL usa.
 
 ### 1. Detectar o modo de rede

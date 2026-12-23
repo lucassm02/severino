@@ -303,6 +303,7 @@ O `Contracts` existe para que app e serviço usem exatamente o mesmo validador. 
 | 8. winget | Pacote `lucassm02.Severino` no catálogo do winget, instalador que instala, atualiza e desinstala em silêncio, e envio automático de cada release ([spec](specs/fase-8-winget.md)) | `winget install lucassm02.Severino` instala sem perguntar nada, e cada release chega ao catálogo sozinha |
 | 9. Inglês e português | Repositório com o inglês na raiz e os documentos em português em `docs/pt-BR/`; app, instalador e páginas de erro nos dois idiomas, seguindo o Windows ou escolhidos nas Configurações ([spec](specs/fase-9-idiomas.md)) | Com o Windows em inglês, nenhum texto em português aparece no app nem no instalador, e o README da raiz está em inglês |
 | 10. Ambientes e depuração | Ambientes (o mesmo nome por ambiente, trocado na barra de status e na bandeja), detalhes de requisição com curl, repetir e HAR, `severino.json` por projeto, CA confiável no WSL, regras por rota (CORS, cabeçalhos, atraso, falha simulada), pasta como destino, avisos de saúde na bandeja ([spec](specs/fase-10-ambientes-e-depuracao.md)) | Os critérios do spec |
+| 12. Agente no WSL | Um agente em Go, dentro das distros escolhidas, leva as chamadas de rotas e serviços até o Severino no Windows, por um túnel no `wsl.exe`; substitui o caminho direto por `iptables` da Fase 4 ([spec](specs/fase-12-agente-wsl.md)) | Os critérios do spec |
 
 ## 8. Riscos restantes
 
@@ -313,7 +314,7 @@ O `Contracts` existe para que app e serviço usem exatamente o mesmo validador. 
 | Barra de endereço tratar TLD desconhecido como busca | "Abrir no navegador" sempre usa a URL completa. Na primeira vez, digitar `http://` ou a barra final; depois o histórico resolve |
 | DNS-over-HTTPS no navegador | Os navegadores consultam o hosts antes do DoH; se algo falhar, o diagnóstico sugere testar com `.localhost` |
 | SmartScreen em executável sem assinatura | Aceitável para uso próprio; certificado de assinatura só se for distribuir |
-| Containers não enxergam `.sev` | Fora do escopo, documentado. Apps no WSL passam a enxergar as rotas de serviço na Fase 4 |
+| Containers não enxergam `.sev` | Fora do escopo, documentado. Apps no WSL enxergam os serviços desde a Fase 4, e as rotas desde a Fase 12 |
 | Porta 53 ocupada no DNS da Fase 6 | Validar antes de implementar o curinga |
 
 ## 9. Testes

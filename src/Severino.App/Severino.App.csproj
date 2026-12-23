@@ -36,4 +36,37 @@
     <ProjectReference Include="..\Severino.Proxy\Severino.Proxy.csproj" />
   </ItemGroup>
 
+  <!-- The WSL agent (agent/, in Go), for both kinds of Linux machine. Without Go a developer still gets
+       the app, only without WSL callers; scripts/build-installer.ps1 refuses to ship it like that. -->
+  <PropertyGroup>
+    <GoExe Condition="'$(GoExe)' == ''">go</GoExe>
+    <WslAgentDir>$(MSBuildProjectDirectory)\..\..\agent\</WslAgentDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <WslAgentSource Include="$(WslAgentDir)*.go;$(WslAgentDir)go.mod" Exclude="$(WslAgentDir)*_test.go" />
+    <WslAgentArch Include="amd64;arm64" />
+  </ItemGroup>
+
+  <Target Name="FindGo">
+    <Exec Command="&quot;$(GoExe)&quot; version" ContinueOnError="true" IgnoreExitCode="true" StandardOutputImportance="low" StandardErrorImportance="low" IgnoreStandardErrorWarningFormat="true">
+      <Output TaskParameter="ExitCode" PropertyName="GoExitCode" />
+    </Exec>
+    <PropertyGroup>
+      <WslAgentOut>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)agent\$(Version)\</WslAgentOut>
+    </PropertyGroup>
+    <Message Condition="'$(GoExitCode)' != '0'" Importance="high" Text="Go was not found: this build has no WSL agent." />
+  </Target>
+
+  <Target Name="BuildWslAgent" DependsOnTargets="FindGo" Inputs="@(WslAgentSource);$(MSBuildProjectFullPath)" Outputs="$(WslAgentOut)severino-agent-%(WslAgentArch.Identity)" Condition="'$(GoExitCode)' == '0'">
+    <Exec Command="&quot;$(GoExe)&quot; build -trimpath -ldflags &quot;-s -w -X main.version=$(Version)&quot; -o &quot;$(WslAgentOut)severino-agent-%(WslAgentArch.Identity)&quot; ."
+          WorkingDirectory="$(WslAgentDir)" EnvironmentVariables="GOOS=linux;GOARCH=%(WslAgentArch.Identity);CGO_ENABLED=0;GOFLAGS=-buildvcs=false" />
+  </Target>
+
+  <Target Name="IncludeWslAgent" BeforeTargets="AssignTargetPaths" DependsOnTargets="FindGo;BuildWslAgent">
+    <ItemGroup Condition="'$(GoExitCode)' == '0'">
+      <None Include="$(WslAgentOut)severino-agent-%(WslAgentArch.Identity)" Link="wsl\severino-agent-%(WslAgentArch.Identity)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+
 </Project>

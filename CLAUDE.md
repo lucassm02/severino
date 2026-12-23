@@ -13,6 +13,7 @@ Windows desktop app that points domains at local dev apps (`meuapp.sev → 127.0
 - The proxy only listens on `127.0.0.1` and `[::1]`. HTTP→HTTPS with 307, never 301, never HSTS.
 - ECDSA P-256 CA with Name Constraints on the registered domains (whole TLD when the TLD does not exist on the internet; the exact name when it does), key under DPAPI, installed in `CurrentUser\Root`. A domain outside the coverage requires reissuing the CA.
 - Out of scope: exposing to the network/internet, Let's Encrypt, load balancing, name resolution inside containers. Kubernetes, Docker and WSL came in phase 4 as service sources and as callers ([spec](docs/pt-BR/specs/fase-4-servicos.md)), with the Helper still writing loopback only.
+- WSL callers go through `agent/` (Go, runs as root in the chosen distros while Severino is open): it only listens and carries bytes over `wsl.exe` stdin/stdout; every decision stays on Windows ([spec](docs/pt-BR/specs/fase-12-agente-wsl.md)). Its protocol lives in `agent/tunnel.go` and `WslTunnel.cs`: change both and raise `protocol`.
 
 ## Commands
 
@@ -21,6 +22,7 @@ dotnet build
 dotnet test
 dotnet run --project src/Severino.App
 node scripts/check-links.mjs
+go -C agent test ./...
 ```
 
 ## Conventions
@@ -37,6 +39,6 @@ node scripts/check-links.mjs
 
 ## Status
 
-Ideas discussed and parked, without a decision, live in [docs/pt-BR/ideias.md](docs/pt-BR/ideias.md). Phases 0 to 4, 6, 7 (new version notice) and 9 (English and Portuguese) are done and verified, as is the [UI review](docs/pt-BR/specs/revisao-ui.md) (specs in [docs/pt-BR/specs/](docs/pt-BR/specs/); manual guides in [docs/pt-BR/testes/](docs/pt-BR/testes/)). In progress: phase 5, website and publishing ([spec](docs/pt-BR/specs/fase-5-site.md)): the site lives in `site/`, English at the root and Portuguese in `site/pt-BR/` (preview with `python -m http.server 8765 --directory site`), and releases come from the Release workflow. Phase 8 (winget) is a draft, postponed. Phase 10 (environments, request details, project files, CA in WSL, route rules, folder targets, health notices; [spec](docs/pt-BR/specs/fase-10-ambientes-e-depuracao.md)) is implemented and waits for its manual guide. Phase 11 (service ports marked HTTP go through the proxy, with HTTPS and route rules, and route security: login page, Basic Auth or a required header; [spec](docs/pt-BR/specs/fase-11-servicos-http.md)) is implemented and waits for its manual guide too: the forwarder pipes those ports to the proxy, which matches internal routes by `name:port`. Everything that applies the config goes through `Environments.Effective`, so items of another environment count as off. In development, the Helper is installed with `scripts/dev-helper.ps1 install` from an elevated terminal; the installer comes from `scripts/build-installer.ps1`.
+Ideas discussed and parked, without a decision, live in [docs/pt-BR/ideias.md](docs/pt-BR/ideias.md). Phases 0 to 4, 6, 7 (new version notice) and 9 (English and Portuguese) are done and verified, as is the [UI review](docs/pt-BR/specs/revisao-ui.md) (specs in [docs/pt-BR/specs/](docs/pt-BR/specs/); manual guides in [docs/pt-BR/testes/](docs/pt-BR/testes/)). In progress: phase 5, website and publishing ([spec](docs/pt-BR/specs/fase-5-site.md)): the site lives in `site/`, English at the root and Portuguese in `site/pt-BR/` (preview with `python -m http.server 8765 --directory site`), and releases come from the Release workflow. Phase 8 (winget) is a draft, postponed. Phase 10 (environments, request details, project files, CA in WSL, route rules, folder targets, health notices; [spec](docs/pt-BR/specs/fase-10-ambientes-e-depuracao.md)) is implemented and waits for its manual guide. Phase 11 (service ports marked HTTP go through the proxy, with HTTPS and route rules, and route security: login page, Basic Auth or a required header; [spec](docs/pt-BR/specs/fase-11-servicos-http.md)) is implemented and waits for its manual guide too: the forwarder pipes those ports to the proxy, which matches internal routes by `name:port`. Phase 12 (the WSL agent; [spec](docs/pt-BR/specs/fase-12-agente-wsl.md)) is implemented and waits for its manual guide and a check in NAT mode; without Go, the app builds without the agent. Everything that applies the config goes through `Environments.Effective`, so items of another environment count as off. In development, the Helper is installed with `scripts/dev-helper.ps1 install` from an elevated terminal; the installer comes from `scripts/build-installer.ps1`.
 
 When calling something that opens a Windows prompt of its own (installing or removing the CA), use `WindowsPrompt.Run`: the prompt is born without an owner window and would fall behind the app.

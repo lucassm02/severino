@@ -233,7 +233,7 @@
                             </Style>
                         </DataGridTextColumn.ElementStyle>
                     </DataGridTextColumn>
-                    <DataGridTemplateColumn Width="128" Header="Status">
+                    <DataGridTemplateColumn Width="164" Header="Status">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate DataType="{x:Type vm:RequestItemViewModel}">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -248,6 +248,17 @@
                                         ToolTip="{x:Static res:Strings.Requests_FromSeverinoTip}"
                                         Visibility="{Binding FromProxy, Converter={StaticResource TrueToVisible}}">
                                         <TextBlock FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="Severino" />
+                                    </Border>
+                                    <Border
+                                        Margin="6,0,0,0"
+                                        Padding="5,0,5,1"
+                                        VerticalAlignment="Center"
+                                        CornerRadius="4"
+                                        BorderThickness="1"
+                                        BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                                        ToolTip="{Binding Caller, Mode=OneTime}"
+                                        Visibility="{Binding Caller, Mode=OneTime, Converter={StaticResource NullToCollapsed}}">
+                                        <TextBlock FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="WSL" />
                                     </Border>
                                 </StackPanel>
                             </DataTemplate>

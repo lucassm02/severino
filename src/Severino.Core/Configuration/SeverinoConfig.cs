@@ -54,7 +54,7 @@ public sealed record AppSettings
     /// <summary>The UI language; Auto follows the Windows display language.</summary>
     public AppLanguage Language { get; set; } = AppLanguage.Auto;
 
-    /// <summary>WSL distros whose apps call the service routes by name; each gets the hosts block and the NAT rules.</summary>
+    /// <summary>WSL distros whose apps call the web routes and the services by name; each runs the agent (see WslAgentHost).</summary>
     public IReadOnlyList<string> WslDistros { get; set; } = [];
 
     /// <summary>The chosen WSL distros trust the local CA, for curl and Node there (see WslCaScript).</summary>
@@ -103,6 +103,9 @@ public sealed record AppState
 
     /// <summary>Distros that got the local CA, so it can be taken out of them later, stopped ones included.</summary>
     public IReadOnlyList<string> WslTrustDistros { get; set; } = [];
+
+    /// <summary>Distros that got the agent, so it can be taken out of them later.</summary>
+    public IReadOnlyList<string> WslAgentDistros { get; set; } = [];
 
     /// <summary>The project files applied here, for "Aplicar de novo".</summary>
     public IReadOnlyList<ProjectRef> Projects { get; set; } = [];

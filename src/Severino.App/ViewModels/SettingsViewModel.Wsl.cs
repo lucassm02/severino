@@ -7,7 +7,7 @@ using Severino.Core.Discovery;
 
 namespace Severino.App.ViewModels;
 
-/// <summary>Settings › WSL: which distros call the service routes by name.</summary>
+/// <summary>Settings › WSL: which distros call the routes and services by name.</summary>
 public sealed partial class SettingsViewModel
 {
     private readonly WslCallers _wsl;
@@ -135,6 +135,18 @@ public sealed partial class WslDistroItem(string name, Action<string, bool> setC
         };
     }
 
+    /// <summary>"3 names, agent 0.8.0." and, below, what stayed out and why.</summary>
+    private static string WithDetail(WslCallerStatus status)
+    {
+        var text = status.Count switch
+        {
+            0 => string.Format(Strings.Wsl_AppliedNone, status.Version),
+            1 => string.Format(Strings.Wsl_AppliedOne, status.Version),
+            _ => string.Format(Strings.Wsl_AppliedMany, status.Count, status.Version),
+        };
+        return status.Detail is null ? text : $"{text}\n{status.Detail}";
+    }
+
     public void Refresh(bool chosen, WslCallerStatus? status)
     {
         if (_chosen != chosen)
@@ -145,12 +157,11 @@ public sealed partial class WslDistroItem(string name, Action<string, bool> setC
         IsProblem = status?.State is WslCallerState.Failed or WslCallerState.Partial;
         StatusText = !chosen ? null : status?.State switch
         {
-            null => Strings.Wsl_Applying,
+            null or WslCallerState.Starting => Strings.Wsl_Applying,
             WslCallerState.Stopped => Strings.Wsl_Stopped,
-            WslCallerState.Applied when status.Count == 0 => Strings.Wsl_AppliedNone,
-            WslCallerState.Applied => status.Count == 1 ? Strings.Wsl_AppliedOne : string.Format(Strings.Wsl_AppliedMany, status.Count),
-            WslCallerState.Partial => string.Format(Strings.Wsl_Partial, status.Count, status.Detail),
-            _ => status.Detail,
+            WslCallerState.Paused => Strings.Wsl_Paused,
+            WslCallerState.Failed => status.Detail,
+            _ => WithDetail(status),
         };
     }
 }

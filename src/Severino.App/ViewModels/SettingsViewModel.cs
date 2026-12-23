@@ -458,7 +458,8 @@ public sealed partial class SettingsViewModel : ObservableObject
             }
         }
 
-        // The CA in the WSL distros outlives an exit too.
+        // So do the agent and the CA in the WSL distros.
+        await _wsl.RemoveEverywhereAsync(TimeSpan.FromSeconds(30));
         if (_trust is not null)
             await _trust.RemoveEverywhereAsync(TimeSpan.FromSeconds(30));
 

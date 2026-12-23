@@ -116,6 +116,37 @@ public sealed class ServiceHttpTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_call_from_wsl_keeps_its_caller_through_the_proxy_even_with_the_port_taken()
+    {
+        var callers = new Severino.Core.Network.LocalCallers();
+        var log = new RequestLog(callers: callers);
+        await using var proxy = new ProxyServer(NullLoggerFactory.Instance, requests: log);
+        await using var forwarder = new ServiceForwarder(NullLoggerFactory.Instance, log, callers);
+        var port = TestBackend.FreePort();
+        var service = Service(port);
+        using var holder = new TcpListener(IPAddress.Parse(_address), port);
+        holder.Start();
+        await proxy.StartAsync(_httpPort, null, [], [service]);
+        await forwarder.UpdateAsync([service], _httpPort);
+        var status = Assert.Single(forwarder.Statuses);
+        Assert.Equal(ProxyState.PortInUse, status.State);
+
+        using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        socket.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        using var registration = callers.Register(((IPEndPoint)socket.LocalEndPoint!).Port, "WSL (Ubuntu)");
+        await socket.ConnectAsync(IPAddress.Parse(_address), status.TunnelPort!.Value);
+        await socket.SendAsync(System.Text.Encoding.ASCII.GetBytes($"GET /echo HTTP/1.1\r\nHost: catalogoapi:{port}\r\nConnection: close\r\n\r\n"));
+        using var reader = new StreamReader(new NetworkStream(socket));
+        Assert.Contains($"host=catalogoapi:{port}", await reader.ReadToEndAsync());
+        Assert.Equal("WSL (Ubuntu)", Assert.Single(log.Since(-1)).Caller);
+
+        // The port is free again: the listener of its own takes over.
+        holder.Stop();
+        await forwarder.UpdateAsync([service], _httpPort);
+        Assert.Equal((ProxyState.Running, port), (forwarder.Statuses[0].State, forwarder.Statuses[0].TunnelPort));
+    }
+
+    [Fact]
     public async Task Each_name_and_port_reaches_its_own_port()
     {
         var port = TestBackend.FreePort();

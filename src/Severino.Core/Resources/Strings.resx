@@ -294,4 +294,19 @@
   <data name="PortForward_Stopped" xml:space="preserve">
     <value>The port-forward stopped.</value>
   </data>
+  <data name="WslAgent_NoAnswer" xml:space="preserve">
+    <value>The distro did not answer in time.</value>
+  </data>
+  <data name="WslAgent_Failed" xml:space="preserve">
+    <value>Could not start the agent: {0}</value>
+  </data>
+  <data name="WslAgent_Wsl1" xml:space="preserve">
+    <value>This distro uses WSL 1. Convert it with wsl --set-version to call the names from there.</value>
+  </data>
+  <data name="WslAgent_Architecture" xml:space="preserve">
+    <value>There is no agent for this machine ({0}).</value>
+  </data>
+  <data name="WslAgent_Missing" xml:space="preserve">
+    <value>This build of Severino came without the WSL agent.</value>
+  </data>
 </root>

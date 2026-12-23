@@ -27,8 +27,16 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      - uses: actions/setup-go@v6 # the WSL agent
+        with:
+          go-version: stable
+          cache: false
+
       - name: Build
         run: dotnet build -c Release
 
       - name: Tests
         run: dotnet test -c Release --no-build
+
+      - name: WSL agent tests
+        run: go -C agent test ./...

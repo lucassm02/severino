@@ -163,6 +163,8 @@ A rota web atual não muda.
 
 ### Chamadores no WSL
 
+> Substituído em 2026-12-23 pelo agente da [Fase 12](fase-12-agente-wsl.md). O texto abaixo descreve o que valeu até a versão 0.7.1.
+
 Um app dentro da distro não enxerga o loopback do Windows no modo NAT, então o hosts do Windows não serve para ele. E apontar o nome direto para o destino também não basta, porque a porta muda: o app chama `catalogoapi:80`, e o destino é `192.168.203.100:32359`.
 
 A distro faz a mesma tradução que o Severino faz no Windows, com o próprio kernel. Para as distros escolhidas, o Severino escreve como root, pelo `wsl -u root`, sem pedir administrador no Windows:

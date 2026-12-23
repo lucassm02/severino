@@ -31,6 +31,11 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      - uses: actions/setup-go@v6 # the WSL agent
+        with:
+          go-version: stable
+          cache: false
+
       - name: Next version
         id: version
         shell: pwsh
@@ -52,7 +57,10 @@ jobs:
           Write-Host "Last: $(if ($last) { $last } else { 'none' }) -> v$next"
 
       - name: Tests
-        run: dotnet test -c Release
+        run: |
+          dotnet test -c Release
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          go -C agent test ./...
 
       - name: Inno Setup
         run: choco install innosetup --no-progress -y

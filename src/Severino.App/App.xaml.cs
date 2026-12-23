@@ -17,6 +17,7 @@ using Severino.Core.Dns;
 using Severino.Core.Domains;
 using Severino.Core.Helper;
 using Severino.Core.Routes;
+using Severino.Core.Network;
 using Severino.Core.Wsl;
 using Severino.Proxy;
 using Severino.Proxy.Certificates;
@@ -212,7 +213,7 @@ public partial class App : Application
         using var proxy = new SystemProxy(config, new TldDirectory(config, new WindowsDnsResolver()));
         var result = new SystemCleanup(ca, new AutoStart(), proxy).Run();
         // The WSL distros too, stopped ones included: they may keep the /etc/hosts block.
-        WslCallers.RemoveAsync(new WslShell(), [.. config.Current.Settings.WslDistros], TimeSpan.FromSeconds(30)).Wait();
+        WslCallers.RemoveAsync(new WslShell(), WslCallers.Holding(config.Current), TimeSpan.FromSeconds(30)).Wait();
         WslTrust.RemoveAsync(new WslShell(), [.. config.Current.State.WslTrustDistros], TimeSpan.FromSeconds(30)).Wait();
         return result.CaRemoved ? 0 : 1;
     }
@@ -253,7 +254,11 @@ public partial class App : Application
         services.AddSingleton<DnsSync>();
         services.AddSingleton<DnsService>();
         services.AddSingleton<IWslShell>(_ => new WslShell());
-        services.AddSingleton<WslCallers>();
+        services.AddSingleton<IWslAgentHost>(sp => new WslAgentHost(sp.GetRequiredService<IWslShell>(), Path.Combine(AppContext.BaseDirectory, "wsl")));
+        services.AddSingleton<LocalCallers>();
+        services.AddSingleton(sp => new WslCallers(sp.GetRequiredService<ConfigService>(), sp.GetRequiredService<IWslShell>(), sp.GetRequiredService<IWslAgentHost>(),
+            sp.GetRequiredService<ServiceDiscovery>(), sp.GetRequiredService<ProxyServer>(), sp.GetRequiredService<ServiceForwarder>(),
+            sp.GetRequiredService<LocalCallers>(), sp.GetRequiredService<ILogger<WslCallers>>()));
         services.AddSingleton<WslTrust>();
         services.AddSingleton<IPortForwardRunner, ProcessPortForwardRunner>();
         services.AddSingleton<PortForwards>();
@@ -273,14 +278,14 @@ public partial class App : Application
         services.AddSingleton<ITrustStore, WindowsTrustStore>();
         services.AddSingleton<LocalCa>();
         services.AddSingleton<TldDirectory>();
-        services.AddSingleton(_ => new RequestLog());
+        services.AddSingleton(sp => new RequestLog(callers: sp.GetRequiredService<LocalCallers>()));
         services.AddSingleton(sp => new ProxyServer(
             sp.GetRequiredService<ILoggerFactory>(),
             domain => sp.GetRequiredService<LocalCa>().CertificateFor(domain),
             sp.GetRequiredService<RequestLog>(),
             SessionKey.LoadOrCreate(ConfigStore.DefaultDirectory)));
         services.AddSingleton(_ => new HealthMonitor());
-        services.AddSingleton(sp => new ServiceForwarder(sp.GetRequiredService<ILoggerFactory>(), sp.GetRequiredService<RequestLog>()));
+        services.AddSingleton(sp => new ServiceForwarder(sp.GetRequiredService<ILoggerFactory>(), sp.GetRequiredService<RequestLog>(), sp.GetRequiredService<LocalCallers>()));
         services.AddSingleton<ProxyCoordinator>();
 
         services.AddSingleton<ThemeService>();

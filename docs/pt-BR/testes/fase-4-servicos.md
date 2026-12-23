@@ -117,6 +117,8 @@ Prova os critérios 4 e 5.
 
 ## 4. Chamar de dentro do WSL
 
+> Desde a [Fase 12](fase-12-agente-wsl.md), um agente faz este caminho. Os textos da tela e as regras de `iptables` dos testes 4, 5, 8 e 9 valem até a versão 0.7.1.
+
 Prova o critério 6.
 
 1. Configurações › **WSL**. Esperado: `Ubuntu-22.04` ligada, com "3 serviços pelo nome".

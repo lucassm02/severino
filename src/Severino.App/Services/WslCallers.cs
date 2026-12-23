@@ -1,43 +1,68 @@
+using System.IO;
+using System.Net;
 using Microsoft.Extensions.Logging;
 using Severino.App.Resources;
 using Severino.Core.Configuration;
 using Severino.Core.Discovery;
+using Severino.Core.Network;
 using Severino.Core.Wsl;
+using Severino.Proxy;
 
 namespace Severino.App.Services;
 
 public enum WslCallerState
 {
-    /// <summary>The distro is not running; it gets the rules when it starts.</summary>
+    /// <summary>The distro is not running; the agent starts when it does.</summary>
     Stopped,
+    Starting,
     Applied,
-    /// <summary>Applied, but some destination did not resolve in the distro.</summary>
+    /// <summary>Running, with something left out.</summary>
     Partial,
     Failed,
+    /// <summary>Severino is paused: the distro resolves the names as without it.</summary>
+    Paused,
 }
 
-/// <param name="Count">Service routes in the distro.</param>
-/// <param name="Detail">What went wrong, in the distro's words.</param>
-public sealed record WslCallerStatus(string Distro, WslCallerState State, int Count = 0, string? Detail = null);
+/// <param name="Count">Names in the distro.</param>
+/// <param name="Detail">What went wrong or stayed out, one per line.</param>
+/// <param name="Version">The agent's.</param>
+public sealed record WslCallerStatus(string Distro, WslCallerState State, int Count = 0, string? Detail = null, string? Version = null);
 
 /// <summary>
-/// Keeps the chosen WSL distros calling the service routes by name (see <see cref="WslCallerScript"/>).
-/// WSL loses the rules when a distro restarts, so this watches which distros run and writes them
-/// again when one comes back. A stopped distro is never started for this.
+/// Lets apps in the chosen WSL distros call the web routes and the services by name, through
+/// Severino: an agent in each distro (see <see cref="WslAgentHost"/>) listens for the addresses
+/// and brings the connections here, where they enter by the same ports as those of Windows apps.
+/// Rules, HTTPS, passwords and the request log are the same for both. A stopped distro is never
+/// started for this.
 /// </summary>
-public sealed class WslCallers(ConfigService config, IWslShell shell, ServiceDiscovery discovery, ILogger<WslCallers> logger) : IAsyncDisposable
+public sealed class WslCallers(ConfigService config, IWslShell shell, IWslAgentHost agents, ServiceDiscovery discovery, ProxyServer proxy, ServiceForwarder services,
+    LocalCallers callers, ILogger<WslCallers> logger, TimeSpan? settle = null) : IAsyncDisposable
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan HelloTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(3);
+
+    /// <summary>An agent that ended sooner than this did not work; after a few of those, it waits for the user.</summary>
+    private static readonly TimeSpan WorkedFor = TimeSpan.FromSeconds(30);
+    private const int MaxFailures = 3;
+
+    /// <summary>
+    /// How long to leave a distro alone after its agent ended. In a <c>wsl --shutdown</c> it still
+    /// shows as running for a moment, and a command sent then would start it again.
+    /// </summary>
+    private readonly TimeSpan _settle = settle ?? TimeSpan.FromSeconds(5);
+
+    // For the sessions, which cannot see the constructor's parameters.
+    private readonly LocalCallers _callers = callers;
+    private readonly ILogger _logger = logger;
 
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly CancellationTokenSource _stop = new();
-
-    /// <summary>Distro → the script it holds now, as far as this run of the app knows.</summary>
-    private readonly Dictionary<string, string> _applied = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Session> _sessions = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Trouble> _troubles = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, WslCallerStatus> _status = new(StringComparer.OrdinalIgnoreCase);
-    private IReadOnlyList<string> _chosen = [];
     private Task? _loop;
-    private bool _paused;
+    private volatile bool _paused;
 
     /// <summary>Raised on a thread-pool thread when a distro's status changes.</summary>
     public event EventHandler? Changed;
@@ -54,8 +79,9 @@ public sealed class WslCallers(ConfigService config, IWslShell shell, ServiceDis
 
     public void Start()
     {
-        _chosen = config.Current.Settings.WslDistros;
         config.Changed += OnConfigChanged;
+        proxy.StatusChanged += OnProxyChanged;
+        services.StatusChanged += OnServicesChanged;
         _loop ??= Task.Run(() => LoopAsync(_stop.Token));
     }
 
@@ -72,30 +98,51 @@ public sealed class WslCallers(ConfigService config, IWslShell shell, ServiceDis
         return SyncAsync(CancellationToken.None);
     }
 
-    /// <summary>Writes every running chosen distro again, failed or not.</summary>
-    public Task RetryAsync()
+    /// <summary>Starts every agent of a running chosen distro again, working or not.</summary>
+    public async Task RetryAsync()
     {
-        lock (_applied)
-            _applied.Clear();
-        return SyncAsync(CancellationToken.None);
+        await _gate.WaitAsync();
+        try
+        {
+            await StopSessionsAsync([.. _sessions.Values], StopTimeout);
+            _troubles.Clear();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+        await SyncAsync(CancellationToken.None);
     }
 
-    /// <summary>On exit: takes the rules out of the distros that have them, waiting at most <paramref name="limit"/>.</summary>
+    /// <summary>On exit: the agents take the names out and leave, waiting at most <paramref name="limit"/>.</summary>
     public async Task StopAsync(TimeSpan limit)
     {
-        config.Changed -= OnConfigChanged;
-        await _stop.CancelAsync();
-        if (_loop is not null)
-            await _loop.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-
-        string[] distros;
-        lock (_applied)
-            distros = [.. _applied.Where(a => a.Value != WslCallerScript.Remove()).Select(a => a.Key)];
-        await RemoveAsync(shell, distros, limit);
+        await StopWatchingAsync();
+        await _gate.WaitAsync();
+        try
+        {
+            await StopSessionsAsync([.. _sessions.Values], limit);
+        }
+        finally
+        {
+            _gate.Release();
+        }
     }
 
+    /// <summary>"Limpar tudo": the agents leave, and go away from every distro that got one.</summary>
+    public async Task RemoveEverywhereAsync(TimeSpan limit)
+    {
+        await StopAsync(StopTimeout);
+        await RemoveAsync(shell, Holding(config.Current), limit);
+        config.Update(c => c with { State = c.State with { WslAgentDistros = [] } });
+    }
+
+    /// <summary>Distros that have, or may have, something of Severino's.</summary>
+    public static IReadOnlyCollection<string> Holding(SeverinoConfig config) =>
+        [.. config.Settings.WslDistros.Union(config.State.WslAgentDistros, StringComparer.OrdinalIgnoreCase)];
+
     /// <summary>
-    /// "Limpar tudo" and <c>--cleanup</c>: takes the rules out of <paramref name="distros"/>,
+    /// "Limpar tudo" and <c>--cleanup</c>: takes everything out of <paramref name="distros"/>,
     /// stopped ones included, in parallel.
     /// </summary>
     public static async Task RemoveAsync(IWslShell shell, IReadOnlyCollection<string> distros, TimeSpan limit)
@@ -105,17 +152,21 @@ public sealed class WslCallers(ConfigService config, IWslShell shell, ServiceDis
         using var timeout = new CancellationTokenSource(limit);
         try
         {
-            await Task.WhenAll(distros.Select(d => shell.RunAsRootAsync(d, WslCallerScript.Remove(), timeout.Token)));
+            await Task.WhenAll(distros.Select(d => shell.RunAsRootAsync(d, WslAgentScript.Remove(d), timeout.Token)));
         }
         catch (OperationCanceledException)
         {
-            // Leftovers go away when the distro restarts.
+            // Without the agent running, its file in a distro that did not answer does nothing.
         }
     }
 
-    public async ValueTask DisposeAsync()
+    public async ValueTask DisposeAsync() => await StopAsync(StopTimeout);
+
+    private async Task StopWatchingAsync()
     {
         config.Changed -= OnConfigChanged;
+        proxy.StatusChanged -= OnProxyChanged;
+        services.StatusChanged -= OnServicesChanged;
         if (!_stop.IsCancellationRequested)
             await _stop.CancelAsync();
         if (_loop is not null)
@@ -123,6 +174,10 @@ public sealed class WslCallers(ConfigService config, IWslShell shell, ServiceDis
     }
 
     private void OnConfigChanged(object? sender, SeverinoConfig updated) => _ = SyncAsync(_stop.Token);
+
+    private void OnProxyChanged(object? sender, ProxyStatus status) => _ = Task.Run(() => PublishAsync(_stop.Token));
+
+    private void OnServicesChanged(object? sender, EventArgs e) => _ = Task.Run(() => PublishAsync(_stop.Token));
 
     private async Task LoopAsync(CancellationToken cancellationToken)
     {
@@ -140,8 +195,139 @@ public sealed class WslCallers(ConfigService config, IWslShell shell, ServiceDis
         }
     }
 
-    /// <summary>Brings every running chosen distro to what the config asks, and takes the rules out of distros no longer chosen.</summary>
-    public async Task SyncAsync(CancellationToken cancellationToken)
+    /// <summary>What answers on Windows changed: tells the agents already running.</summary>
+    private Task PublishAsync(CancellationToken cancellationToken) => LockedAsync(async () =>
+    {
+        if (_paused)
+            return;
+        var plan = CurrentPlan();
+        foreach (var session in _sessions.Values)
+            await session.PublishAsync(plan);
+    }, cancellationToken);
+
+    /// <summary>An agent in every running chosen distro and in no other, each with what answers now.</summary>
+    public Task SyncAsync(CancellationToken cancellationToken) => LockedAsync(async () =>
+    {
+        var chosen = config.Current.Settings.WslDistros;
+        await StopSessionsAsync([.. _sessions.Values.Where(s => _paused || s.Ended || !chosen.Contains(s.Distro, StringComparer.OrdinalIgnoreCase))], StopTimeout);
+
+        var leftovers = config.Current.State.WslAgentDistros.Except(chosen, StringComparer.OrdinalIgnoreCase).ToList();
+        lock (_status)
+        {
+            foreach (var distro in _status.Keys.Except(chosen, StringComparer.OrdinalIgnoreCase).ToList())
+                _status.Remove(distro);
+        }
+        if (chosen.Count == 0 && leftovers.Count == 0)
+            return;
+
+        var running = (await discovery.SourcesAsync(cancellationToken)).Where(s => s.IsWsl).Select(s => s.Distro!).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var distro in leftovers.Where(running.Contains))
+        {
+            var removed = await shell.RunAsRootAsync(distro, WslAgentScript.Remove(distro), cancellationToken);
+            if (removed.Succeeded)
+                Track(distro, holds: false);
+        }
+
+        var plan = CurrentPlan();
+        foreach (var distro in chosen)
+        {
+            if (_paused)
+            {
+                SetStatus(new(distro, WslCallerState.Paused));
+                continue;
+            }
+            if (!running.Contains(distro))
+            {
+                _troubles.Remove(distro);
+                if (!_sessions.ContainsKey(distro))
+                    SetStatus(new(distro, WslCallerState.Stopped));
+                continue;
+            }
+            if (_sessions.TryGetValue(distro, out var session))
+            {
+                await session.PublishAsync(plan);
+                continue;
+            }
+            // Given up on, until the distro restarts or the user asks again; or it only just ended.
+            if (_troubles.TryGetValue(distro, out var trouble) && (trouble.Failures >= MaxFailures || DateTimeOffset.UtcNow - trouble.At < _settle))
+                continue;
+            await StartAgentAsync(distro, plan, cancellationToken);
+        }
+    }, cancellationToken);
+
+    private async Task StartAgentAsync(string distro, WslPlan plan, CancellationToken cancellationToken)
+    {
+        SetStatus(new(distro, WslCallerState.Starting));
+        Track(distro, holds: true);
+        IWslAgentLink? link = null;
+        try
+        {
+            link = await agents.StartAsync(distro, cancellationToken);
+            var session = new Session(this, distro, link, plan);
+            var hello = await session.Tunnel.Hello.WaitAsync(HelloTimeout, cancellationToken);
+            if (hello.Protocol != WslTunnel.Protocol)
+                throw new WslAgentException(string.Format(Strings.Wsl_AgentVersion, hello.Version));
+            session.Version = hello.Version;
+            _sessions[distro] = session;
+            await session.PublishAsync(plan);
+            _logger.LogInformation("WSL agent {Version} running in {Distro}", hello.Version, distro);
+        }
+        catch (Exception ex) when (ex is WslAgentException or TimeoutException or EndOfStreamException)
+        {
+            var detail = ex.Message;
+            if (link is not null)
+            {
+                await link.StopAsync(TimeSpan.FromSeconds(1));
+                var said = await link.Ended;
+                await link.DisposeAsync();
+                if (ex is not WslAgentException)
+                    detail = said.Length > 0 ? said : Strings.Wsl_NoAnswer;
+            }
+            // Not tried again every few seconds: that would only keep the distro awake.
+            _troubles[distro] = new(MaxFailures, DateTimeOffset.UtcNow);
+            _logger.LogWarning("WSL agent in {Distro} did not start: {Error}", distro, detail);
+            SetStatus(new(distro, WslCallerState.Failed, Detail: detail));
+        }
+        catch when (link is not null)
+        {
+            await link.DisposeAsync();
+            throw;
+        }
+    }
+
+    /// <summary>The agent left on its own: the distro stopped, or it broke.</summary>
+    private void OnAgentEnded(Session session, string said)
+    {
+        _logger.LogInformation("WSL agent in {Distro} ended: {Error}", session.Distro, said.Length > 0 ? said : "no message");
+        _ = LockedAsync(async () =>
+        {
+            if (_sessions.GetValueOrDefault(session.Distro) != session)
+                return; // stopped from here
+            _sessions.Remove(session.Distro);
+            await session.Link.DisposeAsync();
+            var worked = DateTimeOffset.UtcNow - session.Since > WorkedFor;
+            var failures = worked ? 0 : (_troubles.GetValueOrDefault(session.Distro)?.Failures ?? 0) + 1;
+            _troubles[session.Distro] = new(failures, DateTimeOffset.UtcNow);
+            SetStatus(failures >= MaxFailures
+                ? new(session.Distro, WslCallerState.Failed, Detail: said.Length > 0 ? said : Strings.Wsl_AgentEnded)
+                : new(session.Distro, WslCallerState.Stopped));
+        }, _stop.Token);
+    }
+
+    private async Task StopSessionsAsync(IReadOnlyCollection<Session> sessions, TimeSpan limit)
+    {
+        foreach (var session in sessions)
+            _sessions.Remove(session.Distro);
+        await Task.WhenAll(sessions.Select(async session =>
+        {
+            await session.Link.StopAsync(limit);
+            await session.Link.DisposeAsync();
+        }));
+    }
+
+    private WslPlan CurrentPlan() => WslPlan.For(Environments.Effective(config.Current), proxy.Status, proxy.HttpsStatus, services.Statuses);
+
+    private async Task LockedAsync(Func<Task> action, CancellationToken cancellationToken)
     {
         try
         {
@@ -153,52 +339,14 @@ public sealed class WslCallers(ConfigService config, IWslShell shell, ServiceDis
         }
         try
         {
-            var current = Environments.Effective(config.Current);
-            var chosen = current.Settings.WslDistros;
-            var running = (await discovery.SourcesAsync(cancellationToken)).Where(s => s.IsWsl).Select(s => s.Distro!).ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-            lock (_applied)
-            {
-                // A distro that stopped lost its rules: it gets them again when it is back.
-                foreach (var distro in _applied.Keys.Where(d => !running.Contains(d)).ToList())
-                    _applied.Remove(distro);
-            }
-
-            // No longer chosen: out, if it is running (a stopped one lost the rules already).
-            foreach (var distro in _chosen.Except(chosen, StringComparer.OrdinalIgnoreCase).Where(running.Contains).ToList())
-            {
-                await RunAsync(distro, WslCallerScript.Remove(), 0, cancellationToken);
-                lock (_status)
-                    _status.Remove(distro);
-                // WSL 2 distros share one network, iptables included: what was taken out of this
-                // one left the others too, so they get their rules again below.
-                lock (_applied)
-                    _applied.Clear();
-            }
-            _chosen = chosen;
-
-            var desired = _paused ? WslCallerScript.Remove() : WslCallerScript.Apply(current.Services);
-            var count = _paused ? 0 : current.Services.Count(s => s.Enabled && WslCallerScript.Reachable(s));
-            foreach (var distro in chosen)
-            {
-                if (!running.Contains(distro))
-                {
-                    SetStatus(new(distro, WslCallerState.Stopped));
-                    continue;
-                }
-                bool same;
-                lock (_applied)
-                    same = _applied.GetValueOrDefault(distro) == desired;
-                if (!same)
-                    await RunAsync(distro, desired, count, cancellationToken);
-            }
+            await action();
         }
         catch (OperationCanceledException)
         {
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "WSL callers sync failed");
+            _logger.LogWarning(ex, "WSL callers sync failed");
         }
         finally
         {
@@ -206,24 +354,18 @@ public sealed class WslCallers(ConfigService config, IWslShell shell, ServiceDis
         }
     }
 
-    private async Task RunAsync(string distro, string script, int count, CancellationToken cancellationToken)
+    /// <summary>Remembers, in the config, whether <paramref name="distro"/> has the agent, so it can be taken out later, even in another run.</summary>
+    private void Track(string distro, bool holds)
     {
-        var result = await shell.RunAsRootAsync(distro, script, cancellationToken);
-        var detail = result.TimedOut ? Strings.Wsl_NoAnswer
-            : string.Join(" ", result.Error.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-        var state = result.ExitCode switch
+        if (config.Current.State.WslAgentDistros.Contains(distro, StringComparer.OrdinalIgnoreCase) == holds)
+            return;
+        config.Update(c =>
         {
-            0 when !result.TimedOut => WslCallerState.Applied,
-            WslCallerScript.PartialExitCode => WslCallerState.Partial,
-            _ => WslCallerState.Failed,
-        };
-        // A failure is recorded too: trying again every few seconds would only keep the distro
-        // awake. It is tried again when the config changes, the distro restarts, or on RetryAsync.
-        lock (_applied)
-            _applied[distro] = script;
-        if (state == WslCallerState.Failed)
-            logger.LogWarning("WSL callers in {Distro} failed with {ExitCode}: {Error}", distro, result.ExitCode, detail);
-        SetStatus(new(distro, state, count, state == WslCallerState.Applied ? null : detail.Length > 0 ? detail : string.Format(Strings.Wsl_ScriptExit, result.ExitCode)));
+            var others = c.State.WslAgentDistros.Where(d => !d.Equals(distro, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (holds)
+                others.Add(distro);
+            return c with { State = c.State with { WslAgentDistros = others } };
+        });
     }
 
     private void SetStatus(WslCallerStatus status)
@@ -235,5 +377,75 @@ public sealed class WslCallers(ConfigService config, IWslShell shell, ServiceDis
             _status[status.Distro] = status;
         }
         Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    private sealed record Trouble(int Failures, DateTimeOffset At);
+
+    /// <summary>A running agent and what it was told last.</summary>
+    private sealed class Session
+    {
+        private readonly WslCallers _owner;
+        private volatile WslPlan _plan;
+        private bool _told;
+
+        public Session(WslCallers owner, string distro, IWslAgentLink link, WslPlan plan)
+        {
+            _owner = owner;
+            _plan = plan;
+            Distro = distro;
+            Link = link;
+            Tunnel = new WslTunnel(link.FromAgent, link.ToAgent, Destination, $"WSL ({distro})", owner._callers, owner._logger);
+            Tunnel.StatusReceived += OnStatus;
+            _ = RunAsync();
+        }
+
+        public string Distro { get; }
+        public IWslAgentLink Link { get; }
+        public WslTunnel Tunnel { get; }
+        public string? Version { get; set; }
+        public DateTimeOffset Since { get; } = DateTimeOffset.UtcNow;
+        public bool Ended { get; private set; }
+
+        public async Task PublishAsync(WslPlan plan)
+        {
+            var before = _plan;
+            _plan = plan;
+            if (_told && plan.Config.Endpoints.SequenceEqual(before.Config.Endpoints) && plan.Config.Names.SequenceEqual(before.Config.Names))
+            {
+                if (_last is { } status && !plan.LeftOut.SequenceEqual(before.LeftOut))
+                    OnStatus(status);
+                return;
+            }
+            _told = true;
+            await Tunnel.ConfigureAsync(plan.Config);
+        }
+
+        private WslAgentStatus? _last;
+
+        private IPEndPoint? Destination(string endpoint) => _plan.Destinations.GetValueOrDefault(endpoint);
+
+        private void OnStatus(WslAgentStatus status)
+        {
+            _last = status;
+            var lines = new List<string>(_plan.LeftOut);
+            lines.AddRange(status.Refused.Where(r => r.Error != WslAgentStatus.HeldByAnother).Select(r => $"{r.Endpoint}: {r.Error}"));
+            if (status.Error is { } error)
+                lines.Add(error);
+            var partial = lines.Count > 0;
+            if (!status.Redirect)
+                lines.Add(Strings.Wsl_NoIptables);
+            _owner.SetStatus(new(Distro, partial ? WslCallerState.Partial : WslCallerState.Applied, status.Names,
+                lines.Count > 0 ? string.Join('\n', lines) : null, Version));
+        }
+
+        private async Task RunAsync()
+        {
+            await Tunnel.RunAsync(CancellationToken.None);
+            // The tunnel broke with the agent alive: it has nobody to talk to.
+            await Link.StopAsync(StopTimeout);
+            var said = await Link.Ended;
+            Ended = true;
+            _owner.OnAgentEnded(this, said);
+        }
     }
 }

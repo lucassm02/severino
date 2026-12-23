@@ -10,7 +10,13 @@ using Severino.Proxy.Resources;
 namespace Severino.Proxy;
 
 /// <summary>One listening port of a service route, and how it is doing.</summary>
-public sealed record ServicePortStatus(Guid RouteId, string Name, string Address, int Port, ProxyState State, string? Detail = null, PortOwnerInfo? Owner = null);
+/// <param name="TunnelPort">
+/// Where the calls from WSL enter, on the same address: the port itself, or a free one when another
+/// program holds it. With mirrored networking that is common: a database in the distro on
+/// 0.0.0.0:5432 takes the port on Windows too, and apps in the distro still have to reach the name.
+/// Null when nothing listens.
+/// </param>
+public sealed record ServicePortStatus(Guid RouteId, string Name, string Address, int Port, ProxyState State, string? Detail = null, PortOwnerInfo? Owner = null, int? TunnelPort = null);
 
 /// <summary>
 /// Listens on each service route's own loopback address, on every port, and pipes every
@@ -20,7 +26,7 @@ public sealed record ServicePortStatus(Guid RouteId, string Name, string Address
 /// and rules (see <see cref="ServiceHttp"/>): to its HTTPS port when the connection opens with a
 /// TLS handshake, to its HTTP port otherwise.
 /// </summary>
-public sealed class ServiceForwarder(ILoggerFactory loggerFactory, RequestLog? requests = null) : IAsyncDisposable
+public sealed class ServiceForwarder(ILoggerFactory loggerFactory, RequestLog? requests = null, LocalCallers? callers = null) : IAsyncDisposable
 {
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(10);
 
@@ -36,6 +42,9 @@ public sealed class ServiceForwarder(ILoggerFactory loggerFactory, RequestLog? r
     private readonly ILogger _logger = loggerFactory.CreateLogger<ServiceForwarder>();
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Dictionary<Endpoint, Listener> _listeners = [];
+
+    /// <summary>For endpoints whose port is taken: a free port on the same address, for the calls from WSL.</summary>
+    private readonly Dictionary<Endpoint, Listener> _tunnelOnly = [];
     private readonly CancellationTokenSource _shutdown = new();
     private IReadOnlyDictionary<Endpoint, Target> _targets = new Dictionary<Endpoint, Target>();
     private bool _disposed;
@@ -78,6 +87,8 @@ public sealed class ServiceForwarder(ILoggerFactory loggerFactory, RequestLog? r
                 _listeners[endpoint].Dispose();
                 _listeners.Remove(endpoint);
             }
+            foreach (var endpoint in _tunnelOnly.Keys.Except(wanted.Keys).ToList())
+                CloseTunnelOnly(endpoint);
 
             var statuses = new List<ServicePortStatus>();
             foreach (var (endpoint, target) in wanted)
@@ -85,14 +96,17 @@ public sealed class ServiceForwarder(ILoggerFactory loggerFactory, RequestLog? r
                 if (!_listeners.ContainsKey(endpoint))
                 {
                     if (TryListen(endpoint, out var listener, out var failure))
+                    {
                         _listeners[endpoint] = listener;
+                        CloseTunnelOnly(endpoint);
+                    }
                     else
                     {
-                        statuses.Add(failure with { RouteId = target.RouteId, Name = target.Name });
+                        statuses.Add(failure with { RouteId = target.RouteId, Name = target.Name, TunnelPort = ListenForTunnel(endpoint) });
                         continue;
                     }
                 }
-                statuses.Add(new(target.RouteId, target.Name, endpoint.Address, endpoint.Port, ProxyState.Running));
+                statuses.Add(new(target.RouteId, target.Name, endpoint.Address, endpoint.Port, ProxyState.Running, TunnelPort: endpoint.Port));
             }
 
             var changed = !statuses.SequenceEqual(Statuses);
@@ -148,6 +162,33 @@ public sealed class ServiceForwarder(ILoggerFactory loggerFactory, RequestLog? r
         return true;
     }
 
+    private int? ListenForTunnel(Endpoint endpoint)
+    {
+        if (!_tunnelOnly.TryGetValue(endpoint, out var listener))
+        {
+            var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+            try
+            {
+                socket.Bind(new IPEndPoint(IPAddress.Parse(endpoint.Address), 0));
+                socket.Listen(128);
+            }
+            catch (SocketException)
+            {
+                socket.Dispose();
+                return null;
+            }
+            _tunnelOnly[endpoint] = listener = new Listener(socket);
+            listener.Loop = AcceptLoopAsync(listener, endpoint);
+        }
+        return ((IPEndPoint)listener.Socket.LocalEndPoint!).Port;
+    }
+
+    private void CloseTunnelOnly(Endpoint endpoint)
+    {
+        if (_tunnelOnly.Remove(endpoint, out var listener))
+            listener.Dispose();
+    }
+
     private async Task AcceptLoopAsync(Listener listener, Endpoint endpoint)
     {
         while (true)
@@ -174,6 +215,7 @@ public sealed class ServiceForwarder(ILoggerFactory loggerFactory, RequestLog? r
                 return;
 
             var authority = $"{target.Name}:{endpoint.Port}";
+            var caller = callers?.Of(client.RemoteEndPoint);
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
             var (host, port) = target.Via switch
             {
@@ -193,14 +235,16 @@ public sealed class ServiceForwarder(ILoggerFactory loggerFactory, RequestLog? r
             catch (Exception ex) when (ex is SocketException or OperationCanceledException)
             {
                 _logger.LogInformation("Service {Name} could not reach {Host}:{Port}: {Error}", target.Name, host, port, ex.Message);
-                requests?.Add("tcp", authority, "TCP", path, 502, fromProxy: true, duration: System.Diagnostics.Stopwatch.GetElapsedTime(started));
+                requests?.Add("tcp", authority, "TCP", path, 502, fromProxy: true, duration: System.Diagnostics.Stopwatch.GetElapsedTime(started), caller: caller);
                 return;
             }
 
             using (upstream)
+            // The proxy sees this connection, not the caller's: pass on who it is, before any byte.
+            using (caller is not null && target.Via != Via.Tunnel ? callers!.Register(((IPEndPoint)upstream.LocalEndPoint!).Port, caller) : null)
             {
                 // Through the proxy each request shows up in the log as HTTP: no TCP line as well.
-                var entry = target.Via == Via.Tunnel ? requests?.Add("tcp", authority, "TCP", path, 200) : null;
+                var entry = target.Via == Via.Tunnel ? requests?.Add("tcp", authority, "TCP", path, 200, caller: caller) : null;
                 await Task.WhenAll(PumpAsync(client, upstream), PumpAsync(upstream, client));
                 entry?.Close(System.Diagnostics.Stopwatch.GetElapsedTime(started));
             }

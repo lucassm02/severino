@@ -188,12 +188,7 @@ Prova os critérios 1 a 6 da parte 3.
 
 ## Parte 4. CA confiável no WSL
 
-Prova os critérios 1 a 4 da parte 4. Precisa do HTTPS ativo e de uma distro em Configurações › WSL. As rotas web só chegam ao WSL com a rede espelhada; num `%UserProfile%\.wslconfig`:
-
-```ini
-[wsl2]
-networkingMode=mirrored
-```
+Prova os critérios 1 a 4 da parte 4. Precisa do HTTPS ativo e de uma distro em Configurações › WSL. As rotas web chegam ao WSL pelo agente da [Fase 12](fase-12-agente-wsl.md), em qualquer modo de rede.
 
 1. **Ligar.** Em Configurações › WSL, ligue **Confiar na CA local nas distros**.
    - Esperado: em poucos segundos a linha da distro diz "Confia na CA local". Uma distro parada diz "Recebe a CA local quando ligar".

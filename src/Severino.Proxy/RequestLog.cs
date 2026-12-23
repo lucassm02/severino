@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
+using Severino.Core.Network;
 using Yarp.ReverseProxy.Model;
 
 namespace Severino.Proxy;
@@ -11,9 +12,10 @@ public sealed class RequestEntry
     private long _durationTicks = -1;
 
     public RequestEntry(long sequence, DateTimeOffset time, string scheme, string authority, string method, string pathAndQuery,
-        int status, bool fromProxy, bool isWebSocket, TimeSpan? duration, RequestDetails? details = null)
+        int status, bool fromProxy, bool isWebSocket, TimeSpan? duration, RequestDetails? details = null, string? caller = null)
     {
         Details = details;
+        Caller = caller;
         Sequence = sequence;
         Time = time;
         Scheme = scheme;
@@ -48,6 +50,9 @@ public sealed class RequestEntry
 
     /// <summary>Headers, sizes and maybe bodies; null for a service route's TCP connection.</summary>
     public RequestDetails? Details { get; }
+
+    /// <summary>"WSL (Ubuntu)" when it came from a distro; null for this computer's own apps.</summary>
+    public string? Caller { get; }
 
     /// <summary>Null while a WebSocket is still open.</summary>
     public TimeSpan? Duration
@@ -86,7 +91,14 @@ public sealed class RequestLog
     private readonly TimeProvider _time;
     private long _next;
 
-    public RequestLog(TimeProvider? time = null) => _time = time ?? TimeProvider.System;
+    private readonly LocalCallers? _callers;
+
+    /// <param name="callers">Knows which loopback connections come from a WSL distro.</param>
+    public RequestLog(TimeProvider? time = null, LocalCallers? callers = null)
+    {
+        _time = time ?? TimeProvider.System;
+        _callers = callers;
+    }
 
     /// <summary>Keeps the first <see cref="BodyLimit"/> bytes of text bodies, both ways. Off by default: it costs memory.</summary>
     public bool CaptureBodies
@@ -129,11 +141,11 @@ public sealed class RequestLog
     }
 
     public RequestEntry Add(string scheme, string authority, string method, string pathAndQuery, int status,
-        bool fromProxy = false, bool isWebSocket = false, TimeSpan? duration = null, RequestDetails? details = null)
+        bool fromProxy = false, bool isWebSocket = false, TimeSpan? duration = null, RequestDetails? details = null, string? caller = null)
     {
         lock (_gate)
         {
-            var entry = new RequestEntry(_next, _time.GetLocalNow(), scheme, authority, method, pathAndQuery, status, fromProxy, isWebSocket, duration, details);
+            var entry = new RequestEntry(_next, _time.GetLocalNow(), scheme, authority, method, pathAndQuery, status, fromProxy, isWebSocket, duration, details, caller);
             _ring[_next % Capacity] = entry;
             _next++;
             return entry;
@@ -148,6 +160,7 @@ public sealed class RequestLog
     {
         var started = Stopwatch.GetTimestamp();
         var request = context.Request;
+        var caller = _callers?.Of(context.Connection.RemoteIpAddress, context.Connection.RemotePort);
         var (requestHeaders, requestCut) = Headers(request.Headers);
         RequestEntry? socket = null;
         var isWebSocket = IsWebSocket(context);
@@ -222,7 +235,7 @@ public sealed class RequestLog
                 ResponseBody = CapturedBodies.IsText(context.Response.ContentType) ? Body(received) : null,
             };
             return Add(request.Scheme, request.Host.Value ?? "", request.Method, request.Path.ToUriComponent() + request.QueryString.ToUriComponent(),
-                context.Response.StatusCode, context.Items.ContainsKey(FromProxyKey), webSocket, duration, details);
+                context.Response.StatusCode, context.Items.ContainsKey(FromProxyKey), webSocket, duration, details, caller);
         }
     }
 

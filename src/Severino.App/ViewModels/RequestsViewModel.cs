@@ -43,6 +43,9 @@ public sealed partial class RequestItemViewModel(RequestEntry entry) : Observabl
 
     public bool FromProxy => Entry.FromProxy;
 
+    /// <summary>"WSL (Ubuntu)" for a call from a distro.</summary>
+    public string? Caller => Entry.Caller;
+
     /// <summary>The address to copy: a URL for HTTP, "name:port" for a TCP connection.</summary>
     public string Url => IsTcp ? Entry.Authority : $"{Entry.Scheme}://{Entry.Authority}{Entry.PathAndQuery}";
 

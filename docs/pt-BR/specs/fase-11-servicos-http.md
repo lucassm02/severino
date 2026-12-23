@@ -39,7 +39,7 @@ O serviço continua com o seu endereço de loopback (`127.77.x.y`) e escutando n
 
 - **Sem redirecionar de HTTP para HTTPS nos serviços.** Quem chama um serviço costuma ser outro app, não o navegador; um 307 inesperado quebra clientes. Quem quiser só HTTPS chama `https://`.
 - **Sem marcação automática na importação.** Passar pelo proxy muda o comportamento: o proxy fala HTTP/1.1 e HTTP/2 com TLS, e um gRPC sem TLS (h2c) numa porta marcada deixaria de funcionar. A marca fica com a pessoa.
-- **WSL.** Na distro, o iptables leva o app direto ao destino, sem passar pelo Windows. Ali as portas HTTP continuam como hoje: sem HTTPS do Severino e sem regras. A seção HTTP do editor diz isso.
+- **WSL** (até a [Fase 12](fase-12-agente-wsl.md), que leva essas chamadas ao proxy do Windows)**.** Na distro, o iptables leva o app direto ao destino, sem passar pelo Windows. Ali as portas HTTP continuam como hoje: sem HTTPS do Severino e sem regras. A seção HTTP do editor diz isso.
 - **Saúde.** O aviso de saúde continua olhando o destino, não o proxy.
 
 ---

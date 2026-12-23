@@ -7,7 +7,8 @@
     The result is artifacts\installer\Severino-Setup-<version>.exe, the version coming from
     Directory.Build.props.
 
-    Needs Inno Setup 6: winget install JRSoftware.InnoSetup
+    Needs Inno Setup 6 (winget install JRSoftware.InnoSetup) and Go, for the WSL agent
+    (winget install GoLang.Go).
 
 .PARAMETER Version
     Overrides the version from Directory.Build.props, e.g. to build a "newer" setup and test an
@@ -52,6 +53,11 @@ $version = if ($Version) { $Version } else { (dotnet msbuild $app -getProperty:V
 foreach ($project in @(@{ Path = $app; Out = 'app' }, @{ Path = $helper; Out = 'helper' })) {
     dotnet publish $project.Path -c $Configuration -r win-x64 --self-contained -o (Join-Path $publish $project.Out) --nologo "-p:Version=$version"
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed: $($project.Path)" }
+}
+
+# A build without Go is fine for development, not for others: WSL callers would be missing.
+foreach ($agent in 'severino-agent-amd64', 'severino-agent-arm64') {
+    if (-not (Test-Path (Join-Path $publish "app\wsl\$agent"))) { throw "The WSL agent is missing ($agent). Install Go: winget install GoLang.Go" }
 }
 
 & $iscc /Q "/DAppVersion=$version" "/DPublishDir=$publish" "/O$(Join-Path $artifacts 'installer')" (Join-Path $root 'installer\severino.iss')

@@ -10,12 +10,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- WSL calls go through Severino: a small agent in the chosen distros brings them to Windows, in any networking mode. Web routes work there too, apps on Windows can be reached, HTTPS, rules and passwords apply, and the calls show up in Requests, marked **WSL**. Settings › WSL shows the agent, the active names and what was left out and why. While Severino is open, WSL does not shut the distro down for being idle.
 - The import window has an environment field: imported services and Ingress routes go into it, and names only clash with items of the same environment or of none.
 - The Services tab shows why a source could not be asked, and which services were not found there any more.
 - A service with several ports says which of them is not answering.
 
 ### Changed
 
+- In WSL, services no longer go straight to their target through iptables rules; the agent replaces them. Building the installer now needs Go.
 - Following Docker and Kubernetes, and keeping a port-forward running, no longer start a stopped WSL distro. Severino waits for it and says so.
 - A service counts as answering only when every port of it does, not just the first.
 

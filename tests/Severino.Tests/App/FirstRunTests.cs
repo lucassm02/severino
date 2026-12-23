@@ -42,7 +42,7 @@ public sealed class FirstRunTests : IAsyncLifetime
         _hosts = new HostsSync(_config, _helper, NullLogger<HostsSync>.Instance);
         _systemProxy = new SystemProxy(_config, tlds, $@"{_registryRoot}\Internet Settings");
         _coordinator = new ProxyCoordinator(_config, _proxy, new HealthMonitor(TimeSpan.FromHours(1)), _hosts, ca, new ServiceForwarder(NullLoggerFactory.Instance),
-            new WslCallers(_config, new FakeWslShell(), new Severino.Core.Discovery.ServiceDiscovery(new FakeWslRunner()), NullLogger<WslCallers>.Instance));
+            new WslCallers(_config, new FakeWslShell(), new Severino.Tests.Wsl.FakeAgentHost(), new Severino.Core.Discovery.ServiceDiscovery(new FakeWslRunner()), _proxy, new ServiceForwarder(NullLoggerFactory.Instance), new Severino.Core.Network.LocalCallers(), NullLogger<WslCallers>.Instance));
         _https = new HttpsService(_config, ca, tlds);
         await _coordinator.StartAsync();
         await _hosts.SyncAsync();

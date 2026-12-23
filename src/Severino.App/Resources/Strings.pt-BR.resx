@@ -1365,13 +1365,13 @@ Atualize o Severino ou mova o arquivo:
     <value>Aplicar de novo</value>
   </data>
   <data name="Settings_WslDistroName" xml:space="preserve">
-    <value>Serviços pelo nome em {0}</value>
+    <value>Rotas e serviços pelo nome em {0}</value>
   </data>
   <data name="Settings_WslHint" xml:space="preserve">
-    <value>Nas distros ligadas, o Severino grava os nomes no /etc/hosts e regras de iptables que levam cada porta ao destino, como root na distro, sem pedir administrador. Distros paradas recebem tudo quando iniciam. Containers do Docker no Windows ficam de fora: a distro não vê o loopback do Windows.</value>
+    <value>Nas distros ligadas, o Severino roda um agente pequeno, como root na distro, que traz as chamadas para cá. Regras, HTTPS e senhas valem como no Windows, e as chamadas aparecem em Requisições. Ele sai junto com o Severino. Enquanto isso, o WSL não desliga a distro por inatividade. Distro parada nunca é iniciada.</value>
   </data>
   <data name="Settings_WslTitle" xml:space="preserve">
-    <value>Apps no WSL chamam os serviços pelo nome</value>
+    <value>Apps no WSL chamam as rotas e os serviços pelo nome</value>
   </data>
   <data name="Shell_StillRunning" xml:space="preserve">
     <value>O Severino continua rodando</value>
@@ -1619,22 +1619,19 @@ Adicionar esses domínios às exceções do proxy? Eles entram na mesma lista de
     <value>ontem</value>
   </data>
   <data name="Wsl_AppliedMany" xml:space="preserve">
-    <value>{0} serviços pelo nome.</value>
+    <value>{0} nomes, pelo agente {1}.</value>
   </data>
   <data name="Wsl_AppliedNone" xml:space="preserve">
-    <value>Ligada. Nenhum serviço a levar ainda.</value>
+    <value>Agente {0} rodando. Nenhum nome a levar ainda.</value>
   </data>
   <data name="Wsl_AppliedOne" xml:space="preserve">
-    <value>1 serviço pelo nome.</value>
+    <value>1 nome, pelo agente {0}.</value>
   </data>
   <data name="Wsl_Applying" xml:space="preserve">
-    <value>Aplicando…</value>
+    <value>Iniciando o agente…</value>
   </data>
   <data name="Wsl_NoAnswer" xml:space="preserve">
     <value>A distro não respondeu a tempo.</value>
-  </data>
-  <data name="Wsl_Partial" xml:space="preserve">
-    <value>{0} serviços, com falhas: {1}</value>
   </data>
   <data name="Wsl_ScriptExit" xml:space="preserve">
     <value>O script terminou com o código {0}.</value>
@@ -2012,7 +2009,7 @@ Adicionar esses domínios às exceções do proxy? Eles entram na mesma lista de
     <value>Confiar na CA local nas distros</value>
   </data>
   <data name="WslTrust_Hint" xml:space="preserve">
-    <value>curl e Node nas distros escolhidas abrem as rotas HTTPS sem -k. As rotas web só chegam ao WSL com a rede espelhada (networkingMode=mirrored), porque o proxy escuta no loopback do Windows; as rotas de serviço funcionam de qualquer jeito.</value>
+    <value>curl e Node nas distros escolhidas abrem as rotas e os serviços em HTTPS sem -k.</value>
   </data>
   <data name="WslTrust_NeedsHttps" xml:space="preserve">
     <value>Ligue o HTTPS antes: ainda não há CA local para confiar.</value>
@@ -2048,7 +2045,7 @@ Adicionar esses domínios às exceções do proxy? Eles entram na mesma lista de
     <value>HTTP e HTTPS</value>
   </data>
   <data name="ServiceEditor_HttpHint" xml:space="preserve">
-    <value>As portas marcadas como HTTP passam pelo proxy do Severino: respondem HTTPS, aceitam regras e as requisições aparecem em Requisições, com detalhes. Apps no WSL continuam indo direto ao destino.</value>
+    <value>As portas marcadas como HTTP passam pelo proxy do Severino: podem responder em HTTPS, ter regras, e as requisições aparecem em Requisições com detalhes, para apps do Windows e do WSL.</value>
   </data>
   <data name="ServiceEditor_NoHttpPort" xml:space="preserve">
     <value>Marque uma porta como HTTP para usar o HTTPS.</value>
@@ -2136,5 +2133,32 @@ Adicionar esses domínios às exceções do proxy? Eles entram na mesma lista de
   </data>
   <data name="Health_PortsDown" xml:space="preserve">
     <value>Portas {0} sem resposta</value>
+  </data>
+  <data name="Wsl_Paused" xml:space="preserve">
+    <value>Pausada com o Severino.</value>
+  </data>
+  <data name="Wsl_LeftOutRoutes" xml:space="preserve">
+    <value>Rotas web de fora: {0}</value>
+  </data>
+  <data name="Wsl_ProxyStopped" xml:space="preserve">
+    <value>o proxy não está escutando.</value>
+  </data>
+  <data name="Wsl_LeftOutWildcard" xml:space="preserve">
+    <value>{0} de fora: o arquivo hosts não aceita curinga.</value>
+  </data>
+  <data name="Wsl_LeftOutPort" xml:space="preserve">
+    <value>{0}:{1} de fora: {2}</value>
+  </data>
+  <data name="Wsl_NoIptables" xml:space="preserve">
+    <value>A distro não tem iptables: com o Severino aberto, os apps dela não conseguem abrir estas portas em 0.0.0.0.</value>
+  </data>
+  <data name="Wsl_AgentVersion" xml:space="preserve">
+    <value>O agente {0} não combina com este Severino.</value>
+  </data>
+  <data name="Wsl_AgentEnded" xml:space="preserve">
+    <value>O agente encerra logo depois de iniciar. Tente Aplicar de novo.</value>
+  </data>
+  <data name="Requests_Caller" xml:space="preserve">
+    <value>Veio de</value>
   </data>
 </root>

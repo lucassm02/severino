@@ -42,6 +42,8 @@ public sealed partial class RequestDetailsViewModel : ObservableObject
             new("Status", item.StatusText),
             new(Strings.Requests_Duration, item.DurationText),
         };
+        if (entry.Caller is not null)
+            general.Add(new(Strings.Requests_Caller, entry.Caller));
         if (routeName is not null)
             general.Add(new(Strings.Requests_Route, routeName));
         if (details is not null)
