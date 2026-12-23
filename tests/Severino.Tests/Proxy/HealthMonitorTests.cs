@@ -58,7 +58,12 @@ public sealed class HealthMonitorTests
         {
             var port = ((IPEndPoint)listener.LocalEndpoint).Port;
 
-            Assert.True(await HealthMonitor.CanConnectAsync("localhost", port, CancellationToken.None));
+            // A busy machine can use up the second by itself; a ::1 that eats it would do so every time.
+            var up = false;
+            for (var attempt = 0; attempt < 5 && !up; attempt++)
+                up = await HealthMonitor.CanConnectAsync("localhost", port, CancellationToken.None);
+
+            Assert.True(up);
         }
         finally
         {

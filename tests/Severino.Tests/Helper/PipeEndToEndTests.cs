@@ -25,7 +25,18 @@ public sealed class PipeEndToEndTests : IAsyncLifetime
         await _server.StartAsync(CancellationToken.None);
 
         // ExecuteAsync runs on a background thread since .NET 10: wait until the pipe exists.
-        await new HelperClient(_pipeName).SendAsync(HelperRequest.Ping(), CancellationToken.None);
+        // On a busy machine that can take longer than the client waits for it.
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await new HelperClient(_pipeName).SendAsync(HelperRequest.Ping(), CancellationToken.None);
+                return;
+            }
+            catch (HelperUnavailableException) when (attempt < 10)
+            {
+            }
+        }
     }
 
     public async Task DisposeAsync()

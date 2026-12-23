@@ -242,6 +242,8 @@ public sealed class RouteAccessTests : IAsyncLifetime
         }
         finally
         {
+            // The proxy may still be closing the file it has just sent.
+            await _proxy.StopAsync();
             Directory.Delete(folder, recursive: true);
         }
     }
