@@ -81,4 +81,4 @@ Em Ubuntu 26.04 com rede espelhada, com o proxy, os serviços e o agente reais, 
 - **Go, e não C# com Native AOT.** Compila para Linux direto do Windows, aqui e no Release. O custo é uma segunda linguagem para poucas centenas de linhas.
 - **Sem serviço do systemd.** Fora do Severino, o agente não teria com quem falar.
 - **Um agente por distro.** As distros do WSL 2 podem dividir a rede, então cada uma tem a sua cadeia. Sem `iptables`, a primeira segura os endereços e atende as outras.
-- **Sem Go, o app compila sem o agente** e a tela avisa. O `build-installer.ps1` recusa gerar um instalador assim.
+- **Sem Go, o app compila sem o agente** na máquina de quem desenvolve, e a tela avisa. No CI e no `build-installer.ps1` o Go é obrigatório (`RequireWslAgent`): o build do app compila o agente antes, com a mesma versão, e falha se não conseguir. Um teste confere que os dois lados usam o mesmo protocolo.

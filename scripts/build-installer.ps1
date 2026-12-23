@@ -51,13 +51,16 @@ Remove-Item $publish -Recurse -Force -ErrorAction SilentlyContinue
 $version = if ($Version) { $Version } else { (dotnet msbuild $app -getProperty:Version).Trim() }
 
 foreach ($project in @(@{ Path = $app; Out = 'app' }, @{ Path = $helper; Out = 'helper' })) {
-    dotnet publish $project.Path -c $Configuration -r win-x64 --self-contained -o (Join-Path $publish $project.Out) --nologo "-p:Version=$version"
+    dotnet publish $project.Path -c $Configuration -r win-x64 --self-contained -o (Join-Path $publish $project.Out) --nologo "-p:Version=$version" '-p:RequireWslAgent=true'
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed: $($project.Path)" }
 }
 
-# A build without Go is fine for development, not for others: WSL callers would be missing.
+# Publishing the app builds the agent first, with the same version. This makes sure both really are in
+# the folder the installer packs.
 foreach ($agent in 'severino-agent-amd64', 'severino-agent-arm64') {
-    if (-not (Test-Path (Join-Path $publish "app\wsl\$agent"))) { throw "The WSL agent is missing ($agent). Install Go: winget install GoLang.Go" }
+    $file = Join-Path $publish "app\wsl\$agent"
+    if (-not (Test-Path $file)) { throw "The WSL agent is missing: $file" }
+    Write-Host "WSL agent: $agent $version ($([math]::Round((Get-Item $file).Length / 1MB, 1)) MB)"
 }
 
 & $iscc /Q "/DAppVersion=$version" "/DPublishDir=$publish" "/O$(Join-Path $artifacts 'installer')" (Join-Path $root 'installer\severino.iss')

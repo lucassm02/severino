@@ -37,8 +37,10 @@
   </ItemGroup>
 
   <!-- The WSL agent (agent/, in Go), for both kinds of Linux machine. Without Go a developer still gets
-       the app, only without WSL callers; scripts/build-installer.ps1 refuses to ship it like that. -->
+       the app, only without WSL callers. CI and scripts/build-installer.ps1 require it: there the build
+       fails instead, so the app is never tested or shipped without its agent. -->
   <PropertyGroup>
+    <RequireWslAgent Condition="'$(RequireWslAgent)' == '' and '$(CI)' == 'true'">true</RequireWslAgent>
     <GoExe Condition="'$(GoExe)' == ''">go</GoExe>
     <WslAgentDir>$(MSBuildProjectDirectory)\..\..\agent\</WslAgentDir>
   </PropertyGroup>
@@ -55,6 +57,7 @@
     <PropertyGroup>
       <WslAgentOut>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)agent\$(Version)\</WslAgentOut>
     </PropertyGroup>
+    <Error Condition="'$(GoExitCode)' != '0' and '$(RequireWslAgent)' == 'true'" Text="Go was not found, and this build needs the WSL agent. Install it with: winget install GoLang.Go" />
     <Message Condition="'$(GoExitCode)' != '0'" Importance="high" Text="Go was not found: this build has no WSL agent." />
   </Target>
 
