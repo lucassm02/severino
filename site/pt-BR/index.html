@@ -149,7 +149,7 @@
         </li>
         <li>
           <h3>WSL</h3>
-          <p>Ligue a distro, e os apps lá dentro chamam os mesmos nomes. Ninguém edita /etc/hosts à mão.</p>
+          <p>Ligue a distro, e os apps lá dentro chamam os mesmos nomes, com o mesmo HTTPS e as mesmas regras. Ninguém edita /etc/hosts à mão.</p>
           <code>~$ curl http://pedidos.loja</code>
         </li>
         <li>
@@ -231,13 +231,14 @@
             <ul class="fatos">
               <li><strong>Qualquer protocolo.</strong> Postgres, Redis, gRPC, RabbitMQ: o nome leva direto à porta, byte a byte.</li>
               <li><strong>Vêm prontos.</strong> Importe do Kubernetes e do Docker, no Windows ou no WSL.</li>
+              <li><strong>Morador novo é anunciado.</strong> Surgiu um serviço no namespace ou no projeto do Compose? Ele sugere adicionar.</li>
               <li><strong>Se corrigem sozinhos.</strong> Container recriado em outra porta volta a responder em segundos.</li>
               <li><strong>Destino por nome.</strong> gateway.k8s em vez do IP do nó, com o IP sempre à vista.</li>
               <li><strong>HTTPS para APIs também.</strong> Marque a porta como HTTP e https://pedidos.loja responde, com CORS e as regras das rotas.</li>
             </ul>
           </div>
           <img class="captura" src="../assets/app-servicos.png" width="1960" height="1400" loading="lazy"
-               alt="A aba Serviços: pedidos com HTTPS e CORS, postgres e redis vindos do Kubernetes pelo gateway.k8s, e o worker vindo do Docker, todos respondendo.">
+               alt="A aba Serviços: o aviso de 2 serviços novos no cluster, com o botão Adicionar; pedidos com HTTPS e CORS, postgres e redis vindos do Kubernetes pelo gateway.k8s, e o worker vindo do Docker, todos respondendo.">
         </div>
 
         <div class="painel" id="painel-dns" role="tabpanel" aria-labelledby="aba-dns">
@@ -265,11 +266,11 @@
 
       <div class="janela-par">
         <div class="janela-texto">
-          <h3>Cada requisição, com status e tempo</h3>
-          <p>O que passou pelo porteiro, inclusive WebSockets e conexões dos serviços. Fica só na memória: nada vai para o disco.</p>
+          <h3>Cada requisição, na hora em que chega</h3>
+          <p>A que travou aparece esperando, com há quanto tempo. O HTTPS que falhou diz o motivo. E a que veio do WSL traz o selo. Busque por caminho, nome ou status. Fica só na memória: nada vai para o disco.</p>
         </div>
         <img class="captura" src="../assets/app-requisicoes.png" width="1960" height="1400" loading="lazy"
-             alt="A aba Requisições, com chamadas para meuapp.sev e admin.meuapp.sev, a chamada da API a pedidos.loja, um WebSocket aberto e conexões TCP para postgres.database e redis.cache.">
+             alt="A aba Requisições, com a busca e os filtros por nome e status: uma chamada a meuapp.sev aguardando, um HTTPS que falhou em admin.meuapp.sev com o motivo, chamadas a pedidos.loja com o selo WSL, um WebSocket aberto e conexões TCP para postgres.database e redis.cache.">
       </div>
 
       <div class="janela-par">
@@ -296,17 +297,17 @@
         <h2 id="servicos-titulo">O cluster pelo nome de dentro do cluster</h2>
         <p class="secao-lead">Seu app chama <strong>postgres.database:5432</strong> como faria dentro do Kubernetes, e chega lá. Sem mudar uma linha de configuração.</p>
         <ul class="fatos">
-          <li><strong>Importa sozinho.</strong> Pergunta ao kubectl e ao docker que você já tem, no Windows ou dentro do WSL, e lista o que achou. Você só marca.</li>
+          <li><strong>Importa sozinho.</strong> Pergunta ao kubectl e ao docker que você já tem, no Windows ou dentro do WSL, e lista o que achou, testado antes. Você escolhe o contexto e marca.</li>
           <li><strong>Os quatro nomes.</strong> pedidos, pedidos.loja, pedidos.loja.svc e pedidos.loja.svc.cluster.local levam ao mesmo lugar.</li>
-          <li><strong>Só ClusterIP? Tudo bem.</strong> Ele mantém um kubectl port-forward rodando e o reinicia quando a VPN pisca.</li>
+          <li><strong>Só ClusterIP, ou nó fora de alcance? Tudo bem.</strong> Ele mantém um kubectl port-forward rodando e o reinicia quando a VPN pisca.</li>
           <li><strong>Ingress pelo caminho curto.</strong> O nome público vira uma rota direto para o controlador, sem dar a volta pela internet.</li>
-          <li><strong>Docker pelo nome do Compose.</strong> worker:4000 chega à porta publicada do container, seja qual for hoje.</li>
-          <li><strong>Apps no WSL também.</strong> As distros que você ligar recebem os mesmos nomes.</li>
+          <li><strong>Docker pelo nome do Compose.</strong> worker:4000 chega à porta publicada do container, seja qual for hoje. Dois projetos com um db? Use db.loja e db.blog.</li>
+          <li><strong>Apps no WSL também.</strong> Nas distros que você ligar, um agente leva as chamadas até o Severino, em qualquer modo de rede. Elas aparecem em Requisições como as outras.</li>
         </ul>
       </div>
       <div class="servicos-visual">
-        <img class="captura" src="../assets/app-importar.png" width="1720" height="1520" loading="lazy"
-             alt="A janela Importar serviços, procurando no WSL Ubuntu-22.04: services do Kubernetes por namespace, um ClusterIP por port-forward, um container do Docker e os hosts dos Ingress.">
+        <img class="captura" src="../assets/app-importar.png" width="1920" height="1640" loading="lazy"
+             alt="A janela Importar serviços, procurando no WSL Ubuntu-22.04: o contexto dev-cluster escolhido, os services agrupados por namespace com loja marcado, um ClusterIP por port-forward, um container do Docker e, ao lado, as opções de nomes, HTTP, ambiente e serviços novos.">
         <pre class="terminal" aria-label="Exemplo no terminal do WSL"><code><span class="prompt">~$</span> curl http://pedidos.loja/saude
 {"status":"ok"}
 <span class="prompt">~$</span> psql -h postgres.database -U app
@@ -361,6 +362,10 @@ app=&gt;</code></pre>
           <dd>Uma autoridade certificadora só sua, que só consegue assinar os seus domínios. A chave fica protegida pelo Windows, na sua conta.</dd>
         </div>
         <div>
+          <dt>Agente no WSL</dt>
+          <dd>Só nas distros que você ligar, e só com o Severino aberto. Roda como root lá dentro, porque mexe no /etc/hosts e em regras de iptables, escuta só no loopback da distro e repassa bytes: quem decide para onde vão é o Windows. Ao sair, desfaz tudo.</dd>
+        </div>
+        <div>
           <dt>Ir embora</dt>
           <dd>"Limpar tudo", nas configurações, e o desinstalador tiram o que o Severino colocou: os blocos do hosts, as regras de DNS, a autoridade certificadora, a inicialização automática e os nomes nas distros do WSL.</dd>
         </div>
@@ -380,7 +385,7 @@ app=&gt;</code></pre>
         </details>
         <details>
           <summary>E para o Kubernetes, preciso de quê?</summary>
-          <p>Do kubectl configurado, no Windows ou no WSL. O Severino usa o contexto atual. Se o cluster fica atrás de uma VPN, vale a VPN que você já usa.</p>
+          <p>Do kubectl configurado, no Windows ou no WSL. Você escolhe o contexto na importação, e o atual do seu terminal não muda. Se o cluster fica atrás de uma VPN, vale a VPN que você já usa.</p>
         </details>
         <details>
           <summary>O HTTPS funciona em qualquer navegador?</summary>
@@ -428,7 +433,7 @@ app=&gt;</code></pre>
     "mainEntity": [
       { "@type": "Question", "name": "O Severino funciona no macOS ou no Linux?", "acceptedAnswer": { "@type": "Answer", "text": "Não: o Severino é um app de Windows. Mas se você desenvolve no Linux pelo WSL 2, esse é exatamente o caso dele." } },
       { "@type": "Question", "name": "Preciso do Docker Desktop?", "acceptedAnswer": { "@type": "Answer", "text": "Não. Ele usa o docker que estiver à mão, no Windows ou dentro de uma distro do WSL. Sem Docker nenhum, rotas e DNS funcionam do mesmo jeito." } },
-      { "@type": "Question", "name": "E para o Kubernetes, preciso de quê?", "acceptedAnswer": { "@type": "Answer", "text": "Do kubectl configurado, no Windows ou no WSL. O Severino usa o contexto atual. Se o cluster fica atrás de uma VPN, vale a VPN que você já usa." } },
+      { "@type": "Question", "name": "E para o Kubernetes, preciso de quê?", "acceptedAnswer": { "@type": "Answer", "text": "Do kubectl configurado, no Windows ou no WSL. Você escolhe o contexto na importação, e o atual do seu terminal não muda. Se o cluster fica atrás de uma VPN, vale a VPN que você já usa." } },
       { "@type": "Question", "name": "O HTTPS funciona em qualquer navegador?", "acceptedAnswer": { "@type": "Answer", "text": "No Edge e no Chrome, sim: a autoridade certificadora entra no repositório do Windows. O Firefox tem lista própria; o Severino percebe e diz qual opção ligar." } },
       { "@type": "Question", "name": "Posso usar .dev ou um domínio que existe de verdade?", "acceptedAnswer": { "@type": "Answer", "text": "Pode, qualquer nome vale. O app avisa quando o nome existe na internet ou quando o navegador exige HTTPS, como no .dev. Os sufixos .test e .localhost nunca colidem com nada." } },
       { "@type": "Question", "name": "Meus apps ficam expostos na rede?", "acceptedAnswer": { "@type": "Answer", "text": "Não. O proxy escuta só em 127.0.0.1 e ::1, e o hosts só aponta para esta máquina, a não ser que você cadastre uma entrada DNS para outra." } },
