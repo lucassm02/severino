@@ -8,6 +8,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- The import window has an environment field: imported services and Ingress routes go into it, and names only clash with items of the same environment or of none.
+- The Services tab shows why a source could not be asked, and which services were not found there any more.
+- A service with several ports says which of them is not answering.
+
+### Changed
+
+- Following Docker and Kubernetes, and keeping a port-forward running, no longer start a stopped WSL distro. Severino waits for it and says so.
+- A service counts as answering only when every port of it does, not just the first.
+
+### Fixed
+
+- Switching the environment could leave the DNS entries of the previous one in the hosts file, and took up to 15 seconds to change the routes.
+- A block of the hosts file changed or removed by another program is noticed and written again.
+- A Kubernetes service that changed from NodePort to ClusterIP lost its ports on refresh. It now goes through a port-forward, and importing it again switches it back once it has a direct port.
+- Containers that changed while Severino was closed, or while Docker was down, kept the old ports until the next Docker event.
+- A port-forwarded service showed as answering even when its pod did not.
+- A port-forward or a `docker events` left behind when Severino was killed is now ended, instead of holding the local ports.
+- Taking one WSL distro out of the chosen ones could remove the rules of the others.
+- Some messages from the Helper, the port-forward and the WSL script were in Portuguese in the English app.
+
 ## [0.7.1] - 2026-10-13
 
 ### Fixed

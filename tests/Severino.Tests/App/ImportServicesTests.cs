@@ -83,6 +83,29 @@ public sealed class ImportServicesTests : IDisposable
     }
 
     [Fact]
+    public async Task The_environment_chosen_goes_to_services_and_ingress_routes_and_frees_the_names_of_others()
+    {
+        _config.Update(c => c with { Routes = [
+            new RouteEntry { Domain = "redis.cache", Target = "http://localhost:6379", Environment = "producao" },
+            new RouteEntry { Domain = "loja.exemplo.com.br", Target = "http://localhost:3000", Environment = "producao" }] });
+        var viewModel = new ImportServicesViewModel(new ServiceDiscovery(new Runner()), _services, _config, routes: new RouteService(_config));
+        await viewModel.InitializeAsync();
+        Assert.Equal(["producao"], viewModel.EnvironmentSuggestions);
+        Assert.False(viewModel.Ingresses[0].CanImport);
+        Assert.NotNull(viewModel.Visible.Single(i => i.Name == "redis").Warning);
+
+        viewModel.Environment = "staging ";
+
+        Assert.True(viewModel.Ingresses[0].CanImport);
+        Assert.Null(viewModel.Visible.Single(i => i.Name == "redis").Warning);
+        viewModel.Ingresses[0].IsSelected = true;
+        viewModel.Visible.Single(i => i.Name == "redis").IsSelected = true;
+        viewModel.ImportCommand.Execute(null);
+        Assert.Equal("staging", Assert.Single(_services.Services).Environment);
+        Assert.Equal("staging", _config.Current.Routes[^1].Environment);
+    }
+
+    [Fact]
     public async Task An_ingress_host_becomes_a_web_route_to_the_controller_keeping_the_host()
     {
         var routes = new RouteService(_config);

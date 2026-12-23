@@ -13,15 +13,16 @@ public sealed class ServiceWatcherTests : IAsyncLifetime
     private ConfigService _config = null!;
     private ServiceRouteService _services = null!;
     private ServiceWatcher _watcher = null!;
+    private ServiceRefresher _refresher = null!;
 
     public Task InitializeAsync()
     {
         _config = new ConfigService(new ConfigStore(_dir));
         _config.Load();
         _services = new ServiceRouteService(_config);
-        var refresher = new ServiceRefresher(new ServiceDiscovery(_runner), _services);
-        _watcher = new ServiceWatcher(_config, refresher, _events, NullLogger<ServiceWatcher>.Instance,
-            kubernetesInterval: TimeSpan.FromHours(1), debounce: TimeSpan.FromMilliseconds(50));
+        _refresher = new ServiceRefresher(new ServiceDiscovery(_runner), _services);
+        _watcher = new ServiceWatcher(_config, _refresher, _events, NullLogger<ServiceWatcher>.Instance,
+            kubernetesInterval: TimeSpan.FromHours(1), debounce: TimeSpan.FromMilliseconds(50), distroPoll: TimeSpan.FromMilliseconds(50));
         _config.Update(c => c with
         {
             Services =
@@ -63,6 +64,60 @@ public sealed class ServiceWatcherTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task What_changed_before_the_events_were_on_is_found_at_the_start()
+    {
+        _runner.PublishedPort = 24700;
+        _watcher.Start();
+
+        await WaitUntil(() => _services.Services[0].Ports[0].TargetPort == 24700);
+    }
+
+    [Fact]
+    public async Task What_changed_while_the_events_were_off_is_found_when_they_are_back()
+    {
+        _watcher.Start();
+        await WaitUntil(() => _refresher.LastOf(_services.Services[0].Origin!) is not null);
+
+        _runner.PublishedPort = 24700;
+        _events.End();
+
+        await WaitUntil(() => _services.Services[0].Ports[0].TargetPort == 24700);
+    }
+
+    [Fact]
+    public async Task A_stopped_distro_is_waited_for_and_said()
+    {
+        _runner.Running = false;
+        _watcher.Start();
+        var origin = _services.Services[0].Origin!;
+
+        await WaitUntil(() => _refresher.LastOf(origin)?.Error?.StartsWith("Ubuntu está parada", StringComparison.Ordinal) == true);
+        Assert.False(_events.Watching);
+        Assert.Equal(0, _runner.Asked);
+
+        _runner.Running = true;
+        await WaitUntil(() => _events.Watching && _refresher.LastOf(origin) is { Error: null });
+    }
+
+    [Fact]
+    public async Task Errors_and_services_that_are_gone_can_be_seen()
+    {
+        var reports = 0;
+        _refresher.Reported += (_, _) => Interlocked.Increment(ref reports);
+        _runner.Containers = "";
+        _watcher.Start();
+        var service = _services.Services[0];
+
+        await WaitUntil(() => _refresher.LastOf(service.Origin!)?.Result?.Missing.Any(m => m.Id == service.Id) == true);
+        _runner.DockerError = "Cannot connect to the Docker daemon";
+        _events.Fire();
+
+        await WaitUntil(() => _refresher.LastOf(service.Origin!)?.Error is not null);
+        await WaitUntil(() => reports == 2);
+        Assert.NotEmpty(_services.Services[0].Ports);
+    }
+
+    [Fact]
     public async Task Switched_off_it_follows_nothing()
     {
         _config.Update(c => c with { Settings = c.Settings with { WatchServices = false } });
@@ -83,13 +138,15 @@ public sealed class ServiceWatcherTests : IAsyncLifetime
     {
         private Action? _onChange;
         public bool Watching => _onChange is not null;
+        private TaskCompletionSource<string?> _end = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public void Fire() => _onChange?.Invoke();
+        public void End() => _end.TrySetResult("docker stopped");
 
         public async Task<string?> WatchDockerAsync(CommandSource source, string marker, Action onChange, CancellationToken cancellationToken)
         {
+            _end = new(TaskCreationOptions.RunContinuationsAsynchronously);
             _onChange = onChange;
-            await Task.Delay(Timeout.Infinite, cancellationToken);
-            return null;
+            return await _end.Task.WaitAsync(cancellationToken);
         }
 
         public Task CleanupAsync(CommandSource source, string marker) => Task.CompletedTask;
@@ -98,14 +155,23 @@ public sealed class ServiceWatcherTests : IAsyncLifetime
     private sealed class Runner : ICommandRunner
     {
         public int PublishedPort { get; set; } = 24600;
+        public bool Running { get; set; } = true;
+        public string? Containers { get; set; }
+        public string? DockerError { get; set; }
+        public int Asked;
 
         public Task<CommandResult> RunAsync(CommandSource source, string program, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
         {
             var args = string.Join(' ', arguments);
+            if (source.IsWsl)
+                Interlocked.Increment(ref Asked);
+            if (program == "docker" && DockerError is { } error)
+                return Task.FromResult(new CommandResult(1, "", error, false));
             return Task.FromResult((program, args) switch
             {
+                ("wsl.exe", "--list --running --quiet") => new CommandResult(0, Running ? "Ubuntu\n" : "", "", false),
                 ("docker", "info --format {{.ID}}") => new CommandResult(0, "E1", "", false),
-                ("docker", "ps --format json") => new CommandResult(0,
+                ("docker", "ps --format json") => new CommandResult(0, Containers ??
                     $$"""{"ID":"a","Names":"meuapp-worker-1","Ports":"0.0.0.0:{{PublishedPort}}->4000/tcp","Labels":"com.docker.compose.project=meuapp,com.docker.compose.service=worker","State":"running"}""", "", false),
                 _ => new CommandResult(-1, "", "", false),
             });

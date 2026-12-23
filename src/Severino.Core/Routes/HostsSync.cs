@@ -35,14 +35,17 @@ public sealed class HostsSync : IDisposable
     private readonly ConfigService _config;
     private readonly IHelperClient _helper;
     private readonly ILogger<HostsSync> _logger;
+    private readonly Dns.ExternalHosts? _file;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Timer _timer;
     private IReadOnlyList<HostEntry>? _synced;
     private bool _stopped;
     private bool _paused;
 
-    public HostsSync(ConfigService config, IHelperClient helper, ILogger<HostsSync> logger)
+    /// <param name="file">The hosts file, to notice when another program changes the block; null checks nothing.</param>
+    public HostsSync(ConfigService config, IHelperClient helper, ILogger<HostsSync> logger, Dns.ExternalHosts? file = null)
     {
+        _file = file;
         _config = config;
         _helper = helper;
         _logger = logger;
@@ -71,6 +74,11 @@ public sealed class HostsSync : IDisposable
 
             var entries = HostsEntries.For(Environments.Effective(_config.Current));
             var upToDate = Status.State == HostsSyncState.Synced && _synced is not null && _synced.SequenceEqual(entries);
+            if (upToDate && _file?.Holds(entries, Status.Pending, dns: false) == false)
+            {
+                _logger.LogWarning("The hosts block was changed by another program; writing it again");
+                upToDate = false;
+            }
 
             // Nothing to write: still ping, so a Helper that stopped shows up in the status bar.
             var status = upToDate
@@ -140,7 +148,7 @@ public sealed class HostsSync : IDisposable
 
     private void OnConfigChanged(object? sender, SeverinoConfig e)
     {
-        if (_synced is not null && _synced.SequenceEqual(HostsEntries.For(e)))
+        if (_synced is not null && _synced.SequenceEqual(HostsEntries.For(Environments.Effective(e))))
             return;
         _timer.Change(Debounce, Timeout.InfiniteTimeSpan);
     }

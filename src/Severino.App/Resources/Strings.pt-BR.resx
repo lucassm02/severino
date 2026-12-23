@@ -2125,4 +2125,16 @@ Adicionar esses domínios às exceções do proxy? Eles entram na mesma lista de
   <data name="Access_BadgeTip" xml:space="preserve">
     <value>A rota pede credencial: Segurança, no editor dela</value>
   </data>
+  <data name="Services_PfWaiting" xml:space="preserve">
+    <value>port-forward esperando {0} iniciar</value>
+  </data>
+  <data name="Services_Missing" xml:space="preserve">
+    <value>Não encontrado na origem agora: removido, parado ou sem porta acessível</value>
+  </data>
+  <data name="Health_PortDown" xml:space="preserve">
+    <value>Porta {0} sem resposta</value>
+  </data>
+  <data name="Health_PortsDown" xml:space="preserve">
+    <value>Portas {0} sem resposta</value>
+  </data>
 </root>

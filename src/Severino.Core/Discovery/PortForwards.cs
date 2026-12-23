@@ -41,6 +41,8 @@ public enum PortForwardState
     Running,
     /// <summary>It stopped; Severino starts it again after a pause that grows up to 30 s.</summary>
     Restarting,
+    /// <summary>Its distro is stopped: running kubectl would start it, so Severino waits.</summary>
+    Waiting,
 }
 
 public sealed record PortForwardStatus(PortForwardState State, string? Detail = null);
@@ -57,13 +59,17 @@ public interface IPortForwardRunner
 /// <summary>
 /// Keeps a kubectl port-forward running for every enabled port-forwarded service route, while
 /// the app is open and not paused, and starts it again when it stops (the VPN dropped, a pod
-/// was replaced).
+/// was replaced). A stopped distro is waited for, never started.
 /// </summary>
-public sealed class PortForwards(ConfigService config, IPortForwardRunner runner, ILogger<PortForwards> logger) : IAsyncDisposable
+/// <param name="discovery">Says whether a distro is running; null takes every one as running.</param>
+public sealed class PortForwards(ConfigService config, IPortForwardRunner runner, ILogger<PortForwards> logger,
+    ServiceDiscovery? discovery = null, TimeSpan? distroPoll = null) : IAsyncDisposable
 {
     private static readonly TimeSpan MaxBackoff = TimeSpan.FromSeconds(30);
 
+    private readonly TimeSpan _distroPoll = distroPoll ?? TimeSpan.FromSeconds(10);
     private readonly Lock _gate = new();
+    private readonly Dictionary<Guid, Task> _stopping = [];
     private readonly Dictionary<Guid, (PortForwardSpec Spec, CancellationTokenSource Stop, Task Loop)> _running = [];
     private readonly ConcurrentDictionary<Guid, PortForwardStatus> _status = new();
     private bool _paused;
@@ -114,35 +120,61 @@ public sealed class PortForwards(ConfigService config, IPortForwardRunner runner
             .OfType<PortForwardSpec>()
             .ToDictionary(s => s.RouteId);
 
-        List<(PortForwardSpec Spec, CancellationTokenSource Stop, Task Loop)> stale;
         lock (_gate)
         {
-            stale = [.. _running.Where(r => !desired.TryGetValue(r.Key, out var spec) || !SameSpec(spec, r.Value.Spec)).Select(r => r.Value)];
+            List<(PortForwardSpec Spec, CancellationTokenSource Stop, Task Loop)> stale = [.. _running.Where(r => !desired.TryGetValue(r.Key, out var spec) || !SameSpec(spec, r.Value.Spec)).Select(r => r.Value)];
             foreach (var old in stale)
+            {
                 _running.Remove(old.Spec.RouteId);
+                BeginStop(old, forget: !desired.ContainsKey(old.Spec.RouteId));
+            }
             foreach (var spec in desired.Values.Where(s => !_running.ContainsKey(s.RouteId)))
             {
                 var stop = new CancellationTokenSource();
-                _running[spec.RouteId] = (spec, stop, Task.Run(() => LoopAsync(spec, stop.Token)));
+                var token = stop.Token;
+                var previous = _stopping.GetValueOrDefault(spec.RouteId, Task.CompletedTask);
+                _running[spec.RouteId] = (spec, stop, Task.Run(() => LoopAsync(spec, previous, token)));
             }
         }
-        foreach (var old in stale)
-            _ = StopOneAsync(old, forget: !desired.ContainsKey(old.Spec.RouteId));
     }
+
+    /// <summary>
+    /// Stops it in the background, inside the gate. The next one of the same route waits for it:
+    /// both have the same process name, so the cleanup of the old would end the new.
+    /// </summary>
+    private Task BeginStop((PortForwardSpec Spec, CancellationTokenSource Stop, Task Loop) running, bool forget) =>
+        _stopping[running.Spec.RouteId] = Task.Run(() => StopOneAsync(running, forget));
+
+    private Task<bool> IsRunningAsync(CommandSource source, CancellationToken cancellationToken) =>
+        discovery?.IsRunningAsync(source, cancellationToken) ?? Task.FromResult(true);
 
     private static bool SameSpec(PortForwardSpec a, PortForwardSpec b) =>
         a.Source == b.Source && a.Context == b.Context && a.Namespace == b.Namespace && a.Service == b.Service && a.Ports.SequenceEqual(b.Ports);
 
-    private async Task LoopAsync(PortForwardSpec spec, CancellationToken stop)
+    private async Task LoopAsync(PortForwardSpec spec, Task previous, CancellationToken stop)
     {
+        await previous.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         var backoff = TimeSpan.FromSeconds(1);
+        var cleaned = false;
         while (!stop.IsCancellationRequested)
         {
-            SetStatus(spec.RouteId, new(PortForwardState.Starting));
             var started = Stopwatch.StartNew();
             string? error;
             try
             {
+                if (!await IsRunningAsync(spec.Source, stop))
+                {
+                    SetStatus(spec.RouteId, new(PortForwardState.Waiting, spec.Source.Distro));
+                    await Task.Delay(_distroPoll, stop);
+                    continue;
+                }
+                SetStatus(spec.RouteId, new(PortForwardState.Starting));
+                if (!cleaned)
+                {
+                    // One left by a Severino that was killed would still hold the local ports.
+                    await CleanupAsync(spec);
+                    cleaned = true;
+                }
                 error = await runner.RunAsync(spec, line =>
                 {
                     if (line.StartsWith("Forwarding from", StringComparison.Ordinal))
@@ -162,7 +194,7 @@ public sealed class PortForwards(ConfigService config, IPortForwardRunner runner
 
             // A run that lasted a while was a good one: start over with a short pause.
             backoff = started.Elapsed > MaxBackoff ? TimeSpan.FromSeconds(1) : backoff;
-            SetStatus(spec.RouteId, new(PortForwardState.Restarting, string.IsNullOrWhiteSpace(error) ? "O port-forward parou." : error));
+            SetStatus(spec.RouteId, new(PortForwardState.Restarting, string.IsNullOrWhiteSpace(error) ? Strings.PortForward_Stopped : error));
             logger.LogInformation("Port-forward for {Service} stopped: {Error}", spec.Service, error);
             try
             {
@@ -181,27 +213,32 @@ public sealed class PortForwards(ConfigService config, IPortForwardRunner runner
         await running.Stop.CancelAsync();
         await running.Loop.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         running.Stop.Dispose();
+        await CleanupAsync(running.Spec);
+        if (forget && _status.TryRemove(running.Spec.RouteId, out _))
+            Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    private async Task CleanupAsync(PortForwardSpec spec)
+    {
         try
         {
-            await runner.CleanupAsync(running.Spec);
+            if (await IsRunningAsync(spec.Source, CancellationToken.None))
+                await runner.CleanupAsync(spec);
         }
         catch (Exception ex)
         {
             logger.LogDebug(ex, "Port-forward cleanup");
         }
-        if (forget && _status.TryRemove(running.Spec.RouteId, out _))
-            Changed?.Invoke(this, EventArgs.Empty);
     }
 
     private Task StopAllAsync()
     {
-        List<(PortForwardSpec Spec, CancellationTokenSource Stop, Task Loop)> all;
         lock (_gate)
         {
-            all = [.. _running.Values];
+            var stops = _running.Values.Select(r => BeginStop(r, forget: true)).ToList();
             _running.Clear();
+            return Task.WhenAll(stops);
         }
-        return Task.WhenAll(all.Select(r => StopOneAsync(r, forget: true)));
     }
 
     private void SetStatus(Guid id, PortForwardStatus status)
@@ -239,6 +276,7 @@ public sealed class ProcessPortForwardRunner : IPortForwardRunner
         try
         {
             process.Start();
+            ChildProcesses.EndWithSeverino(process);
         }
         catch (System.ComponentModel.Win32Exception)
         {

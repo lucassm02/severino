@@ -36,13 +36,14 @@ public static class ServiceImport
     /// from the same origin is updated in place. A new one takes the next address and the names
     /// nobody has yet, so two namespaces with a <c>redis</c> each still both import: the second
     /// keeps <c>redis.ns</c> and the longer names. Names of DNS entries and of hosts lines outside
-    /// Severino (<paramref name="otherNames"/>) are taken too.
+    /// Severino (<paramref name="otherNames"/>) are taken too. New services go into
+    /// <paramref name="environment"/>, and only names of that environment, or of none, are taken.
     /// </summary>
     public static IReadOnlyList<PlannedService> Plan(IReadOnlyList<ServiceCandidate> candidates, IReadOnlyList<ServiceRoute> services, IReadOnlyList<RouteEntry> webRoutes,
-        IEnumerable<string>? otherNames = null)
+        IEnumerable<string>? otherNames = null, string environment = "")
     {
-        var taken = services.SelectMany(s => s.Names)
-            .Concat(webRoutes.Select(r => RouteRules.Normalize(r.Domain)).OfType<string>())
+        var taken = services.Where(s => Environments.Clash(s.Environment, environment)).SelectMany(s => s.Names)
+            .Concat(webRoutes.Where(r => Environments.Clash(r.Environment, environment)).Select(r => RouteRules.Normalize(r.Domain)).OfType<string>())
             .Concat(otherNames ?? [])
             .ToHashSet(StringComparer.Ordinal);
         var addresses = services.ToList();
@@ -57,10 +58,13 @@ public static class ServiceImport
                 continue;
             }
 
-            if (services.FirstOrDefault(s => s.Origin is { } o && SameService(o, candidate.Origin)) is { } existing)
+            // The one of this environment first; another environment may have a copy of its own.
+            if (services.Where(s => s.Origin is { } o && SameService(o, candidate.Origin) && Environments.Clash(s.Environment, environment))
+                    .OrderByDescending(s => Environments.Same(s.Environment, environment)).FirstOrDefault() is { } existing)
             {
-                // A port-forwarded one keeps its local ports; the rest get the ports of now.
-                plan.Add(new(candidate, existing with { Ports = service.CanImport ? ServiceHttp.KeepHttp(service.Ports, existing.Ports) : existing.Ports, Origin = candidate.Origin }, existing, [], null));
+                var moved = Reach(existing, service, addresses) with { Origin = candidate.Origin };
+                addresses.Add(moved); // its local ports, if it got any, are taken now
+                plan.Add(new(candidate, moved, existing, [], null));
                 continue;
             }
 
@@ -72,17 +76,14 @@ public static class ServiceImport
                 continue;
             }
 
-            // ClusterIP only: each port goes through a kubectl port-forward on a local port of its own.
-            var ports = service.CanImport ? service.Ports
-                : [.. service.ClusterPorts!.Zip(ServiceRules.NextForwardPorts(addresses, service.ClusterPorts!.Count),
-                    (port, local) => new ServicePort { Port = port, TargetHost = "127.0.0.1", TargetPort = local })];
             var route = new ServiceRoute
             {
                 Names = names,
                 Address = ServiceRules.NextAddress(addresses),
-                Ports = ports,
+                Ports = service.CanImport ? service.Ports : ForwardPorts(service, addresses),
                 Origin = candidate.Origin,
                 PortForward = !service.CanImport,
+                Environment = environment.Trim(),
             };
             addresses.Add(route);
             taken.UnionWith(names);
@@ -90,6 +91,21 @@ public static class ServiceImport
         }
         return plan;
     }
+
+    /// <summary>ClusterIP only: each port goes through a kubectl port-forward on a local port of its own.</summary>
+    private static IReadOnlyList<ServicePort> ForwardPorts(DiscoveredService service, IEnumerable<ServiceRoute> all) =>
+        [.. service.ClusterPorts!.Zip(ServiceRules.NextForwardPorts(all, service.ClusterPorts!.Count),
+            (port, local) => new ServicePort { Port = port, TargetHost = "127.0.0.1", TargetPort = local })];
+
+    /// <summary>
+    /// <paramref name="existing"/> with the ports that reach the service as it is now: straight to
+    /// them, or through a port-forward once it is ClusterIP only. One forwarded already keeps its
+    /// local ports. Never a route without ports.
+    /// </summary>
+    private static ServiceRoute Reach(ServiceRoute existing, DiscoveredService service, IEnumerable<ServiceRoute> all) =>
+        service.CanImport ? existing with { Ports = ServiceHttp.KeepHttp(service.Ports, existing.Ports), PortForward = false }
+        : existing.PortForward ? existing
+        : existing with { Ports = ServiceHttp.KeepHttp(ForwardPorts(service, all), existing.Ports), PortForward = true };
 
     /// <summary>
     /// New ports for the routes that came from <paramref name="source"/>, matched by namespace and
@@ -99,6 +115,7 @@ public static class ServiceImport
     {
         var updated = new List<ServiceRoute>();
         var missing = new List<ServiceRoute>();
+        var all = services.ToList();
         foreach (var route in services.Where(s => s.Origin is { } o && SameSource(o, source)))
         {
             var match = found.FirstOrDefault(f => f.Namespace == route.Origin!.Namespace && f.Name == route.Origin.Name && (f.CanImport || f.CanForward));
@@ -106,8 +123,11 @@ public static class ServiceImport
                 missing.Add(route);
             else if (route.PortForward)
                 continue; // its targets are local ports of the port-forward, which stay
-            else if (ServiceHttp.KeepHttp(match.Ports, route.Ports) is var ports && !ports.SequenceEqual(route.Ports))
-                updated.Add(route with { Ports = ports });
+            else if (Reach(route, match, all) is var moved && (moved.PortForward || !moved.Ports.SequenceEqual(route.Ports)))
+            {
+                updated.Add(moved);
+                all.Add(moved);
+            }
         }
         return new(updated, missing);
     }

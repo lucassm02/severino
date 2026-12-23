@@ -76,6 +76,24 @@ public static class HostsText
         return result;
     }
 
+    /// <summary>What one of Severino's blocks holds: the DNS one, or the routes and services one. Empty without the block.</summary>
+    public static IReadOnlyList<HostEntry> BlockEntries(string text, bool dns)
+    {
+        var result = new List<HostEntry>();
+        var wanted = false;
+        foreach (var line in Lines(text).Where(l => l.InBlock))
+        {
+            var trimmed = line.Text.Trim();
+            if (trimmed.StartsWith(DnsStartPrefix, StringComparison.Ordinal))
+                wanted = dns;
+            else if (trimmed.StartsWith(RoutesStartPrefix, StringComparison.Ordinal))
+                wanted = !dns;
+            else if (wanted && TryParseEntry(trimmed, out var address, out var names))
+                result.AddRange(names.Select(n => new HostEntry(n, address)));
+        }
+        return result;
+    }
+
     /// <summary>
     /// <paramref name="text"/> with the line exactly equal to <paramref name="original"/> (outside
     /// Severino's blocks) replaced by <paramref name="replacement"/>, or commented out when it is

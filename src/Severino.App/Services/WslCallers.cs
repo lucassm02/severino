@@ -165,11 +165,15 @@ public sealed class WslCallers(ConfigService config, IWslShell shell, ServiceDis
             }
 
             // No longer chosen: out, if it is running (a stopped one lost the rules already).
-            foreach (var distro in _chosen.Except(chosen, StringComparer.OrdinalIgnoreCase).Where(running.Contains))
+            foreach (var distro in _chosen.Except(chosen, StringComparer.OrdinalIgnoreCase).Where(running.Contains).ToList())
             {
                 await RunAsync(distro, WslCallerScript.Remove(), 0, cancellationToken);
                 lock (_status)
                     _status.Remove(distro);
+                // WSL 2 distros share one network, iptables included: what was taken out of this
+                // one left the others too, so they get their rules again below.
+                lock (_applied)
+                    _applied.Clear();
             }
             _chosen = chosen;
 

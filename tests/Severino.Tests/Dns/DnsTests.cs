@@ -124,6 +124,62 @@ public sealed class DnsTests : IDisposable
     }
 
     [Fact]
+    public async Task Switching_to_an_environment_without_entries_takes_the_old_ones_out()
+    {
+        _config.Update(c => c with
+        {
+            Settings = c.Settings with { ActiveEnvironment = "producao" },
+            DnsEntries = [Entry("10.0.0.20", "sql.banco") with { Environment = "producao" }],
+            Services = [new ServiceRoute { Names = ["fila"], Address = "127.77.0.2", Environment = "staging", Ports = [new ServicePort { Port = 80, TargetHost = "10.0.0.5", TargetPort = 80 }] }],
+        });
+        using var sync = new DnsSync(_config, _helper, NullLogger<DnsSync>.Instance);
+        sync.Start();
+        await WaitUntil(() => _helper.Requests.Count == 1 && sync.Status.State == HostsSyncState.Synced);
+        Assert.Single(_helper.Requests[0].Entries!);
+
+        _config.Update(c => c with { Settings = c.Settings with { ActiveEnvironment = "staging" } });
+
+        await WaitUntil(() => _helper.Requests.Count == 2);
+        Assert.Empty(_helper.Requests[1].Entries!);
+    }
+
+    [Fact]
+    public async Task A_block_another_program_took_out_is_written_again()
+    {
+        _dns.Save(Entry("10.0.0.20", "api.interno"));
+        using var sync = new DnsSync(_config, _helper, NullLogger<DnsSync>.Instance, _external, TimeSpan.FromMilliseconds(50));
+        File.AppendAllText(_hostsPath, $"{HostsText.DnsStart}\r\n10.0.0.20  api.interno\r\n{HostsText.DnsEnd}\r\n", Encoding.Latin1);
+        await sync.SyncAsync();
+        await Task.Delay(300);
+        Assert.Single(_helper.Requests); // the block is there: nothing to send
+
+        File.WriteAllText(_hostsPath, "10.0.0.8 sql.interno sql\r\n", Encoding.Latin1);
+
+        await WaitUntil(() => _helper.Requests.Count > 1);
+        Assert.Equal("api.interno", Assert.Single(_helper.Requests[1].Entries!).Name);
+    }
+
+    [Fact]
+    public void Each_block_is_read_apart_and_what_never_goes_in_it_does_not_count_as_missing()
+    {
+        File.WriteAllText(_hostsPath, $"{HostsText.RoutesStart}\r\n127.0.0.1  a.sev\r\n::1        a.sev\r\n{HostsText.RoutesEnd}\r\n"
+            + $"{HostsText.DnsStart}\r\n10.0.0.20  api.interno\r\n{HostsText.DnsEnd}\r\n", Encoding.Latin1);
+        var approval = new HostEntry("site.novo", "203.0.113.10");
+
+        Assert.True(_external.Holds([.. HostEntry.ForDomain("a.sev"), new HostEntry("*.b.sev", "127.0.0.1")], null, dns: false));
+        Assert.False(_external.Holds([.. HostEntry.ForDomain("b.sev")], null, dns: false));
+        Assert.True(_external.Holds([new HostEntry("api.interno", "10.0.0.20"), approval], [approval], dns: true));
+        Assert.False(_external.Holds([new HostEntry("api.interno", "10.0.0.20"), approval], null, dns: true));
+    }
+
+    private static async Task WaitUntil(Func<bool> condition)
+    {
+        for (var i = 0; i < 100 && !condition(); i++)
+            await Task.Delay(50);
+        Assert.True(condition());
+    }
+
+    [Fact]
     public void Outside_lines_are_read_from_the_file()
     {
         var line = Assert.Single(_external.Lines);

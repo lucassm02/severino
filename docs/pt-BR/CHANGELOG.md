@@ -8,6 +8,28 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 
 ## [Unreleased]
 
+### Adicionado
+
+- A janela de importar tem um campo de ambiente: os serviços e as rotas de Ingress importados vão para ele, e os nomes só conflitam com itens do mesmo ambiente ou sem ambiente.
+- A aba Serviços mostra por que não deu para consultar uma origem e quais serviços não foram mais encontrados nela.
+- Um serviço com várias portas diz qual delas está sem resposta.
+
+### Alterado
+
+- Acompanhar Docker e Kubernetes, e manter um port-forward rodando, não inicia mais uma distro WSL parada. O Severino espera por ela e avisa.
+- Um serviço só conta como respondendo quando todas as portas dele respondem, não só a primeira.
+
+### Corrigido
+
+- Trocar de ambiente podia deixar no arquivo hosts as entradas DNS do ambiente anterior, e levava até 15 segundos para trocar as rotas.
+- Um bloco do arquivo hosts alterado ou removido por outro programa é percebido e escrito de novo.
+- Um serviço do Kubernetes que mudava de NodePort para ClusterIP perdia as portas ao atualizar. Agora ele passa por um port-forward, e importar de novo volta ao acesso direto quando houver porta.
+- Containers que mudavam com o Severino fechado, ou com o Docker fora do ar, ficavam com as portas antigas até o próximo evento do Docker.
+- Um serviço por port-forward aparecia respondendo mesmo quando o pod não respondia.
+- Um port-forward ou `docker events` que sobrava quando o Severino era encerrado à força agora é finalizado, em vez de segurar as portas locais.
+- Tirar uma distro WSL das escolhidas podia remover as regras das outras.
+- Algumas mensagens do Helper, do port-forward e do script do WSL apareciam em português no app em inglês.
+
 ## [0.7.1] - 2026-10-13
 
 ### Corrigido

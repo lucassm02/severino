@@ -28,6 +28,58 @@ public sealed class ServiceImportTests : IDisposable
             [new ServicePort { Port = 80, TargetHost = "10.0.0.1", TargetPort = nodePort }], Ready: true, "NodePort"),
         new ServiceOrigin { Kind = ServiceKind.Kubernetes, Source = "wsl:Ubuntu", Context = context, Namespace = ns, Name = name });
 
+    private static ServiceCandidate ClusterIp(string ns, string name) => Kube(ns, name) with
+    {
+        Service = Kube(ns, name).Service with { Ports = [], Kind = "ClusterIP", ClusterPorts = [80, 9090] },
+    };
+
+    [Fact]
+    public void A_service_that_became_ClusterIP_goes_through_a_port_forward_instead_of_losing_its_ports()
+    {
+        _services.Import([Kube("loja", "pedidos"), Kube("loja", "api")]);
+        var pedidos = _services.Services.Single(s => s.Names[0] == "pedidos");
+        _services.Save(pedidos with { Ports = [pedidos.Ports[0] with { Http = true }] });
+        var source = new ServiceOrigin { Kind = ServiceKind.Kubernetes, Source = "wsl:Ubuntu", Context = "trabalho" };
+
+        var result = _services.Refresh(source, [ClusterIp("loja", "pedidos").Service, ClusterIp("loja", "api").Service]);
+
+        Assert.Equal(2, result.Updated.Count);
+        Assert.All(_services.Services, s => Assert.True(s.PortForward));
+        Assert.All(_services.Services, s => Assert.Equal([80, 9090], s.Ports.Select(p => p.Port)));
+        Assert.Equal(4, _services.Services.SelectMany(s => s.Ports).Select(p => p.TargetPort).Distinct().Count());
+        Assert.True(_services.Services.Single(s => s.Id == pedidos.Id).Ports[0].Http);
+        Assert.Empty(_services.Refresh(source, [ClusterIp("loja", "pedidos").Service, ClusterIp("loja", "api").Service]).Updated);
+    }
+
+    [Fact]
+    public void Importing_again_follows_the_service_into_and_out_of_the_port_forward()
+    {
+        _services.Import([Kube("loja", "pedidos")]);
+
+        _services.Import([ClusterIp("loja", "pedidos")]);
+        Assert.True(Assert.Single(_services.Services).PortForward);
+
+        _services.Import([Kube("loja", "pedidos", nodePort: 31000)]);
+        var again = Assert.Single(_services.Services);
+        Assert.False(again.PortForward);
+        Assert.Equal(("10.0.0.1", 31000), (again.Ports[0].TargetHost, again.Ports[0].TargetPort));
+    }
+
+    [Fact]
+    public void Each_environment_has_its_own_copy_with_all_the_names()
+    {
+        _services.Import([Kube("loja", "pedidos", context: "producao")], "producao");
+
+        var plan = _services.Import([Kube("loja", "pedidos", context: "staging")], " staging ");
+
+        Assert.Empty(plan[0].DroppedNames);
+        Assert.Equal(["producao", "staging"], _services.Services.Select(s => s.Environment));
+        Assert.Equal(_services.Services[0].Names, _services.Services[1].Names);
+        Assert.NotEqual(_services.Services[0].Address, _services.Services[1].Address);
+        // An item of no environment is always on, so it clashes with both.
+        Assert.Null(_services.Plan([Kube("loja", "pedidos", context: "outro")])[0].Route);
+    }
+
     [Fact]
     public void Each_new_service_gets_the_next_address_and_its_names()
     {

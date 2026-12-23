@@ -58,7 +58,7 @@ public sealed class HelperRequestHandler(IHostsWriter hosts, IDnsApprovals appro
                 return EditLine(request);
 
             default:
-                return Fail($"Comando desconhecido: {request.Command}");
+                return Fail($"Unknown command: {request.Command}");
         }
     }
 
@@ -69,7 +69,7 @@ public sealed class HelperRequestHandler(IHostsWriter hosts, IDnsApprovals appro
     private HelperResponse EditLine(HelperRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.Line) || request.Line.Contains('\n') || request.Line.Contains('\r'))
-            return Fail("Informe a linha a alterar.");
+            return Fail("Give the line to change.");
         if (!HelperProtocol.TryNormalizeDnsEntries(request.Entries ?? [], out var entries, out var error))
             return Fail(error);
         if (entries.Any(e => DomainName.IsWildcard(e.Name)))

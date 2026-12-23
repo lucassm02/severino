@@ -51,6 +51,7 @@ public sealed partial class ImportServicesViewModel : ObservableObject
     public partial string? IngressHeader { get; set; }
 
     private string? _ingressTarget;
+    private IReadOnlyList<IngressHost> _ingressHosts = [];
 
     /// <summary>The web routes made from Ingress hosts by the import.</summary>
     public IReadOnlyList<string> IngressRoutes { get; private set; } = [];
@@ -59,11 +60,12 @@ public sealed partial class ImportServicesViewModel : ObservableObject
     {
         var marked = Ingresses.Where(i => i.IsSelected).Select(i => i.Host).ToHashSet(StringComparer.Ordinal);
         _ingressTarget = target;
+        _ingressHosts = hosts;
         Ingresses.Clear();
         foreach (var host in _routes is null ? [] : hosts)
         {
             var conflict = target is null ? Strings.Import_NoIngressController
-                : _routes!.Validate(new RouteEntry { Domain = host.Host, Target = target }) is { IsValid: false } errors ? errors.Domain ?? errors.Target
+                : _routes!.Validate(new RouteEntry { Domain = host.Host, Target = target, Environment = ChosenEnvironment }) is { IsValid: false } errors ? errors.Domain ?? errors.Target
                 : null;
             Ingresses.Add(new IngressItemViewModel(host, conflict, () => UpdatePlan()) { IsSelected = conflict is null && marked.Contains(host.Host) });
         }
@@ -88,7 +90,26 @@ public sealed partial class ImportServicesViewModel : ObservableObject
         _routes = routes;
         UseKubernetes = config.Current.State.ImportKubernetes;
         UseDocker = config.Current.State.ImportDocker;
+        EnvironmentSuggestions = services.EnvironmentNames;
         _toolsReady = true;
+    }
+
+    /// <summary>
+    /// The environment the imported services and routes go into; empty for always on. Names only
+    /// clash with those of the same environment or of none.
+    /// </summary>
+    [ObservableProperty]
+    public partial string Environment { get; set; } = "";
+
+    public IReadOnlyList<string> EnvironmentSuggestions { get; }
+
+    // An emptied ComboBox may write null.
+    private string ChosenEnvironment => (Environment ?? "").Trim();
+
+    partial void OnEnvironmentChanged(string value)
+    {
+        SetIngresses(_ingressHosts, _ingressTarget);
+        UpdatePlan();
     }
 
     /// <summary>False while the constructor reads the saved choice, so reading it does not save half of it.</summary>
@@ -475,11 +496,11 @@ public sealed partial class ImportServicesViewModel : ObservableObject
     private void UpdatePlan()
     {
         var selected = _all.Where(i => i.IsSelected).ToList();
-        var plan = _services.Plan([.. selected.Select(i => i.Candidate)]);
+        var plan = _services.Plan([.. selected.Select(i => i.Candidate)], ChosenEnvironment);
         for (var i = 0; i < selected.Count; i++)
             selected[i].Apply(plan[i]);
         foreach (var item in _all.Where(i => !i.IsSelected && i.CanImport))
-            item.Apply(_services.Plan([item.Candidate])[0]);
+            item.Apply(_services.Plan([item.Candidate], ChosenEnvironment)[0]);
 
         SelectedCount = plan.Count(p => p.Route is not null) + Ingresses.Count(i => i.IsSelected);
         UpdateNamespaceLabel();
@@ -495,14 +516,14 @@ public sealed partial class ImportServicesViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanImport))]
     private void Import()
     {
-        Result = _services.Import([.. _all.Where(i => i.IsSelected).Select(i => i.Candidate)]);
+        Result = _services.Import([.. _all.Where(i => i.IsSelected).Select(i => i.Candidate)], ChosenEnvironment);
         // Ingress hosts: web routes to the controller. Host kept, since the Ingress routes by it.
         var made = new List<string>();
         foreach (var item in Ingresses.Where(i => i.IsSelected))
         {
             try
             {
-                made.Add(_routes!.Save(new RouteEntry { Domain = item.Host, Target = _ingressTarget!, PreserveHost = true, Notes = "Ingress: " + string.Join(", ", item.Source.Ingresses) }).Domain);
+                made.Add(_routes!.Save(new RouteEntry { Domain = item.Host, Target = _ingressTarget!, PreserveHost = true, Environment = ChosenEnvironment, Notes = "Ingress: " + string.Join(", ", item.Source.Ingresses) }).Domain);
             }
             catch (ArgumentException)
             {

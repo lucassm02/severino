@@ -36,6 +36,13 @@ public sealed class ServiceDiscovery(ICommandRunner runner)
         return [CommandSource.Windows, .. distros.Select(CommandSource.Wsl)];
     }
 
+    /// <summary>
+    /// Whether asking <paramref name="source"/> is free of side effects: Windows, or a distro that
+    /// is running. Any command sent to a stopped distro starts it.
+    /// </summary>
+    public async Task<bool> IsRunningAsync(CommandSource source, CancellationToken cancellationToken) =>
+        !source.IsWsl || (await SourcesAsync(cancellationToken)).Any(s => string.Equals(s.Distro, source.Distro, StringComparison.OrdinalIgnoreCase));
+
     /// <summary>Every installed distro, running or not, except Docker Desktop's.</summary>
     public async Task<IReadOnlyList<string>> InstalledDistrosAsync(CancellationToken cancellationToken)
     {

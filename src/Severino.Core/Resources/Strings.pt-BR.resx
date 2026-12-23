@@ -288,4 +288,10 @@
   <data name="Access_KeyRequired" xml:space="preserve">
     <value>Preencha o valor do cabeçalho.</value>
   </data>
+  <data name="Watcher_DistroStopped" xml:space="preserve">
+    <value>{0} está parada. O Severino volta a acompanhar estes serviços quando ela iniciar.</value>
+  </data>
+  <data name="PortForward_Stopped" xml:space="preserve">
+    <value>O port-forward parou.</value>
+  </data>
 </root>

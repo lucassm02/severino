@@ -288,4 +288,10 @@
   <data name="Access_KeyRequired" xml:space="preserve">
     <value>Fill in the header&apos;s value.</value>
   </data>
+  <data name="Watcher_DistroStopped" xml:space="preserve">
+    <value>{0} is stopped. Severino follows these services again when it starts.</value>
+  </data>
+  <data name="PortForward_Stopped" xml:space="preserve">
+    <value>The port-forward stopped.</value>
+  </data>
 </root>

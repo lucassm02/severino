@@ -55,7 +55,7 @@ public sealed partial class LocalizationTests
                 var line = lines[i].Trim();
                 if (line.StartsWith("//", StringComparison.Ordinal) || line.StartsWith("<!--", StringComparison.Ordinal) || line.StartsWith('*') || line.Contains("Log"))
                     continue;
-                var texts = xaml ? XamlValue().Matches(line).Select(m => m.Groups[1].Value) : CsString().Matches(line).Select(m => m.Groups[1].Value);
+                var texts = xaml ? XamlValue().Matches(line).Select(m => m.Groups[1].Value) : CsString().Matches(line).Concat(ShellString().Matches(line)).Select(m => m.Groups[1].Value);
                 foreach (var text in texts.Where(t => LooksPortuguese().IsMatch(t) && !Allowed.Any(t.Contains)))
                     found.Add($"{Path.GetRelativePath(RepoRoot(), file)}:{i + 1}: {text}");
             }
@@ -119,7 +119,12 @@ public sealed partial class LocalizationTests
     [GeneratedRegex(@"\$?@?""((?:[^""\\]|\\.)*)""")]
     private static partial Regex CsString();
 
-    [GeneratedRegex(@"[ãõçáéíóúâêôà]|\bb(não|uma|para|sem|que|está|rota|rotas|serviço|nenhum|nenhuma|abrir|salvar|cancelar|ligar|desligar|porta|destino|copiar|remover|ativar|atualizar|importar|exportar|buscar|editar|novo|nova|sair|voltar|do|da|no|na|os|ou)\b", RegexOptions.IgnoreCase)]
+    // Messages of the scripts sent to WSL, written in raw strings.
+    [GeneratedRegex(@"'([^']{4,})'")]
+    private static partial Regex ShellString();
+
+    // Only words that are not English too ("no", "do", "os").
+    [GeneratedRegex(@"[ãõçáéíóúâêôà]|\b(não|uma|para|sem|que|está|rota|rotas|serviço|nenhum|nenhuma|abrir|salvar|cancelar|ligar|desligar|porta|destino|copiar|remover|ativar|atualizar|importar|exportar|buscar|editar|novo|nova|sair|voltar|recusou|desconhecido|informe|linha|parou|parado|deu)\b", RegexOptions.IgnoreCase)]
     private static partial Regex LooksPortuguese();
 
     // From this source file, so it works whatever folder the tests were built to.

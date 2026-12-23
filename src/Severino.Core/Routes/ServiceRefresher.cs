@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using Severino.Core.Configuration;
 using Severino.Core.Discovery;
@@ -36,7 +37,37 @@ public sealed record RefreshOutcome(RefreshResult? Result, string? Error = null)
 /// </summary>
 public sealed class ServiceRefresher(ServiceDiscovery discovery, ServiceRouteService services, DnsService? dns = null)
 {
+    private readonly ConcurrentDictionary<string, RefreshOutcome> _last = new();
+
+    /// <summary>Raised, on any thread, when what a source last answered changes: an error, or services gone.</summary>
+    public event EventHandler? Reported;
+
+    /// <summary>One source, whatever the service: same tool, same place, same context.</summary>
+    public static string Key(ServiceOrigin o) => $"{o.Kind}|{o.Source}|{o.Context}";
+
+    /// <summary>What the source last answered, to the button or to the watcher; null before the first time.</summary>
+    public RefreshOutcome? LastOf(ServiceOrigin origin) => _last.GetValueOrDefault(Key(origin));
+
+    public Task<bool> IsRunningAsync(CommandSource source, CancellationToken cancellationToken) => discovery.IsRunningAsync(source, cancellationToken);
+
+    public void Report(ServiceOrigin origin, RefreshOutcome outcome)
+    {
+        var before = LastOf(origin);
+        _last[Key(origin)] = outcome;
+        if (before?.Error != outcome.Error || !MissingIds(before).SequenceEqual(MissingIds(outcome)))
+            Reported?.Invoke(this, EventArgs.Empty);
+    }
+
+    private static IEnumerable<Guid> MissingIds(RefreshOutcome? outcome) => outcome?.Result?.Missing.Select(m => m.Id) ?? [];
+
     public async Task<RefreshOutcome> RefreshAsync(ServiceOrigin origin, CancellationToken cancellationToken)
+    {
+        var outcome = await AskAsync(origin, cancellationToken);
+        Report(origin, outcome);
+        return outcome;
+    }
+
+    private async Task<RefreshOutcome> AskAsync(ServiceOrigin origin, CancellationToken cancellationToken)
     {
         var source = CommandSource.FromId(origin.Source);
         var routes = services.Services.Where(s => s.Origin is { } o && ServiceImport.SameSource(o, origin)).ToList();

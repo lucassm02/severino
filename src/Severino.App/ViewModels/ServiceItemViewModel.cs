@@ -23,6 +23,10 @@ public sealed partial class ServiceGroupViewModel(ServiceOrigin? origin) : Obser
     [ObservableProperty]
     public partial bool IsRefreshing { get; set; }
 
+    /// <summary>Why the source could not be asked the last time; null when it answered.</summary>
+    [ObservableProperty]
+    public partial string? Problem { get; set; }
+
     public bool Holds(ServiceRoute route) =>
         Origin is null ? route.Origin is null : route.Origin is { } o && ServiceImport.SameSource(o, Origin);
 
@@ -121,17 +125,29 @@ public sealed partial class ServiceItemViewModel : ObservableObject
             Severino.Core.Discovery.PortForwardState.Running => Strings.Services_PfRunning,
             Severino.Core.Discovery.PortForwardState.Restarting => string.Format(Strings.Services_PfRestarting, status.Detail),
             Severino.Core.Discovery.PortForwardState.Starting => Strings.Services_PfStarting,
+            Severino.Core.Discovery.PortForwardState.Waiting => string.Format(Strings.Services_PfWaiting, status.Detail),
             _ => Route.Enabled ? Strings.Services_PfStopped : null,
         };
     }
+
+    /// <summary>The source answered without this service: it was removed, stopped or lost its port.</summary>
+    [ObservableProperty]
+    public partial bool IsMissing { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HealthText))]
     public partial RouteHealthState Health { get; set; }
 
+    /// <summary>The ports that do not answer while others do.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HealthText))]
+    public partial IReadOnlyList<int> DownPorts { get; set; } = [];
+
     public string HealthText => OtherEnvironment ? Strings.Env_Elsewhere : Health switch
     {
         RouteHealthState.Up => Strings.Health_Up,
+        RouteHealthState.Down when DownPorts.Count > 0 =>
+            string.Format(DownPorts.Count == 1 ? Strings.Health_PortDown : Strings.Health_PortsDown, string.Join(", ", DownPorts)),
         RouteHealthState.Down => Strings.Health_Down,
         RouteHealthState.Disabled => Strings.Services_HealthOff,
         _ => Strings.Health_Checking,

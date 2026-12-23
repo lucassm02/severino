@@ -59,7 +59,7 @@ public static class WslCallerScript
         foreach (var (chain, hook) in new[] { (Chain, "OUTPUT"), (PostChain, "POSTROUTING") })
         {
             script.Append($"iptables -w -t nat -N {chain} >/dev/null 2>&1\n");
-            script.Append($"iptables -w -t nat -F {chain} || fail 'O iptables recusou a tabela nat.'\n");
+            script.Append($"iptables -w -t nat -F {chain} || fail 'iptables refused the nat table.'\n");
             // -C prints the rule it finds on the nft backend.
             script.Append($"iptables -w -t nat -C {hook} -j {chain} >/dev/null 2>&1 || iptables -w -t nat -A {hook} -j {chain}\n");
         }
@@ -123,7 +123,7 @@ public static class WslCallerScript
         }
 
         return $$"""
-            block=$(mktemp) && hosts=$(mktemp) || fail 'Não deu para criar arquivos temporários.'
+            block=$(mktemp) && hosts=$(mktemp) || fail 'Could not create temporary files.'
             cat > "$block" <<'SEVERINO_BLOCK'
             {{block}}SEVERINO_BLOCK
             awk -v blockfile="$block" '
@@ -132,8 +132,8 @@ public static class WslCallerScript
               inblock { if ($0 ~ /^[ \t]*# <<< Severino/) inblock = 0; next }
               { print }
               END { if (!done) printf "%s", text }
-            ' /etc/hosts > "$hosts" || fail 'Não deu para ler o /etc/hosts.'
-            cat "$hosts" > /etc/hosts || fail 'Não deu para gravar o /etc/hosts.'
+            ' /etc/hosts > "$hosts" || fail 'Could not read /etc/hosts.'
+            cat "$hosts" > /etc/hosts || fail 'Could not write /etc/hosts.'
             rm -f "$block" "$hosts"
 
             """.Replace("\r\n", "\n");

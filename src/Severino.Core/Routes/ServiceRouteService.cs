@@ -12,19 +12,19 @@ public sealed class ServiceRouteService(ConfigService config, Dns.ExternalHosts?
     public IReadOnlyList<string> EnvironmentNames => Environments.List(config.Current);
 
     /// <summary>Names an import must leave alone: DNS entries and hosts lines outside Severino.</summary>
-    private IEnumerable<string> OtherNames(SeverinoConfig c) =>
-        Dns.DnsRules.Names(c.DnsEntries).Concat(external?.Names ?? Enumerable.Empty<string>());
+    private IEnumerable<string> OtherNames(SeverinoConfig c, string environment) =>
+        Dns.DnsRules.Names(c.DnsEntries, environment).Concat(external?.Names ?? Enumerable.Empty<string>());
 
-    public IReadOnlyList<PlannedService> Plan(IReadOnlyList<ServiceCandidate> candidates) =>
-        ServiceImport.Plan(candidates, Services, config.Current.Routes, OtherNames(config.Current));
+    public IReadOnlyList<PlannedService> Plan(IReadOnlyList<ServiceCandidate> candidates, string environment = "") =>
+        ServiceImport.Plan(candidates, Services, config.Current.Routes, OtherNames(config.Current, environment), environment);
 
     /// <summary>Saves the plan's routes in one change, planned again against the config as it is now.</summary>
-    public IReadOnlyList<PlannedService> Import(IReadOnlyList<ServiceCandidate> candidates)
+    public IReadOnlyList<PlannedService> Import(IReadOnlyList<ServiceCandidate> candidates, string environment = "")
     {
         IReadOnlyList<PlannedService> plan = [];
         config.Update(c =>
         {
-            plan = ServiceImport.Plan(candidates, c.Services, c.Routes, OtherNames(c));
+            plan = ServiceImport.Plan(candidates, c.Services, c.Routes, OtherNames(c, environment), environment);
             var services = c.Services.ToList();
             foreach (var planned in plan.Where(p => p.Route is not null))
             {

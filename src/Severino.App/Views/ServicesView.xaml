@@ -116,6 +116,13 @@
                                     TextTrimming="CharacterEllipsis"
                                     Text="{Binding Title}" />
                             </DockPanel>
+                            <TextBlock
+                                Margin="0,0,17,6"
+                                FontSize="12"
+                                TextWrapping="Wrap"
+                                Foreground="{DynamicResource SystemFillColorCautionBrush}"
+                                Text="{Binding Problem}"
+                                Visibility="{Binding Problem, Converter={StaticResource NullToCollapsed}}" />
                             <ItemsControl ItemsSource="{Binding Items}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate DataType="{x:Type vm:ServiceItemViewModel}">
@@ -204,6 +211,12 @@
                                                             </Hyperlink>
                                                         </TextBlock>
                                                     </StackPanel>
+                                                    <TextBlock
+                                                        FontSize="12"
+                                                        TextTrimming="CharacterEllipsis"
+                                                        Foreground="{DynamicResource SystemFillColorCautionBrush}"
+                                                        Text="{x:Static res:Strings.Services_Missing}"
+                                                        Visibility="{Binding IsMissing, Converter={StaticResource TrueToVisible}}" />
                                                     <TextBlock Text="{Binding ForwardText}" ToolTip="{Binding ForwardText}" Visibility="{Binding ForwardText, Converter={StaticResource NullToCollapsed}}">
                                                         <TextBlock.Style>
                                                             <Style TargetType="TextBlock" BasedOn="{StaticResource RowCaption}">

@@ -79,7 +79,24 @@ public sealed class PortForwardTests : IAsyncLifetime
         await WaitUntil(() => _runner.Runs >= 2);
 
         _config.Update(c => c with { Services = [route with { Enabled = false }] });
-        await WaitUntil(() => _forwards.StatusOf(route.Id) is null && _runner.Cleanups == 1);
+        await WaitUntil(() => _forwards.StatusOf(route.Id) is null && _runner.Cleanups == 2); // before the first run, and after the stop
+    }
+
+    [Fact]
+    public async Task A_stopped_distro_is_waited_for_and_not_started()
+    {
+        var wsl = new Severino.Tests.App.FakeWslRunner();
+        await using var forwards = new PortForwards(_config, _runner, NullLogger<PortForwards>.Instance, new ServiceDiscovery(wsl), TimeSpan.FromMilliseconds(50));
+        var route = Forwarded("fila", ports: 5672);
+        _config.Update(c => c with { Services = [route] });
+        forwards.Start();
+
+        await WaitUntil(() => forwards.StatusOf(route.Id) == new PortForwardStatus(PortForwardState.Waiting, "Ubuntu"));
+        await Task.Delay(200);
+        Assert.Equal((0, 0), (_runner.Runs, _runner.Cleanups));
+
+        wsl.Running.Add("Ubuntu");
+        await WaitUntil(() => forwards.StatusOf(route.Id)?.State == PortForwardState.Running);
     }
 
     [Fact]

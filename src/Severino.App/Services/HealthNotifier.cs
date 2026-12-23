@@ -57,7 +57,7 @@ public sealed class HealthNotifier(ConfigService config, HealthMonitor health, P
     private sealed record Watch(string Name, string Target, AppTab Tab, string Search);
 
     /// <summary>The route or service behind <paramref name="id"/>, when it asked for notices and is on.</summary>
-    private static Watch? Watched(SeverinoConfig current, Guid id)
+    private Watch? Watched(SeverinoConfig current, Guid id)
     {
         if (!current.Settings.HealthNotifications)
             return null;
@@ -67,7 +67,12 @@ public sealed class HealthNotifier(ConfigService config, HealthMonitor health, P
             return new(route.Domain + route.Path, target, AppTab.Routes, route.Domain);
         }
         if (current.Services.FirstOrDefault(s => s.Id == id) is { Enabled: true, NotifyHealth: true, Names.Count: > 0, Ports.Count: > 0 } service)
-            return new(service.Names[0], $"{service.Ports[0].TargetHost}:{service.Ports[0].TargetPort}", AppTab.Services, service.Names[0]);
+        {
+            // The port that fell, when the others still answer.
+            var down = health.DownPorts(id);
+            var port = service.Ports.FirstOrDefault(p => down.Contains(p.Port)) ?? service.Ports[0];
+            return new(service.Names[0], $"{port.TargetHost}:{port.TargetPort}", AppTab.Services, service.Names[0]);
+        }
         return null;
     }
 

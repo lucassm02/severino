@@ -47,6 +47,7 @@
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
             <!-- Where to look -->
@@ -319,7 +320,23 @@
                 </Border>
             </StackPanel>
 
-            <DockPanel Grid.Row="6" Margin="0,16,0,0">
+            <!-- Where the imported items go -->
+            <DockPanel Grid.Row="6" Margin="0,12,0,0" Visibility="{Binding HasCandidates, Converter={StaticResource TrueToVisible}}">
+                <TextBlock DockPanel.Dock="Left" Margin="0,0,8,0" VerticalAlignment="Center" Text="{x:Static res:Strings.Env_Field}" />
+                <ComboBox
+                    DockPanel.Dock="Left"
+                    Width="180"
+                    Margin="0,0,12,0"
+                    VerticalAlignment="Center"
+                    IsEditable="True"
+                    IsTextSearchEnabled="False"
+                    ItemsSource="{Binding EnvironmentSuggestions}"
+                    Text="{Binding Environment, UpdateSourceTrigger=PropertyChanged}"
+                    AutomationProperties.Name="{x:Static res:Strings.Env_FieldName}" />
+                <TextBlock VerticalAlignment="Center" Style="{StaticResource StatusText}" Text="{x:Static res:Strings.Env_FieldHint}" />
+            </DockPanel>
+
+            <DockPanel Grid.Row="7" Margin="0,16,0,0">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                     <ui:Button MinWidth="96" Content="{x:Static res:Strings.Common_Cancel}" IsCancel="True" Command="{Binding CancelCommand}" />
                     <ui:Button

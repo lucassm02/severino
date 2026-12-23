@@ -2125,4 +2125,16 @@ Add these domains to the proxy exceptions? They go into the same Internet Option
   <data name="Access_BadgeTip" xml:space="preserve">
     <value>The route asks for a credential: Security, in its editor</value>
   </data>
+  <data name="Services_PfWaiting" xml:space="preserve">
+    <value>port-forward waiting for {0} to start</value>
+  </data>
+  <data name="Services_Missing" xml:space="preserve">
+    <value>Not found at the source now: removed, stopped or with no reachable port</value>
+  </data>
+  <data name="Health_PortDown" xml:space="preserve">
+    <value>Port {0} not answering</value>
+  </data>
+  <data name="Health_PortsDown" xml:space="preserve">
+    <value>Ports {0} not answering</value>
+  </data>
 </root>

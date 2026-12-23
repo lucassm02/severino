@@ -21,20 +21,27 @@ public sealed class DnsSync : IDisposable
 {
     private static readonly TimeSpan Debounce = TimeSpan.FromMilliseconds(300);
     private static readonly TimeSpan RetryInterval = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan CheckInterval = TimeSpan.FromSeconds(15);
 
     private readonly ConfigService _config;
     private readonly IHelperClient _helper;
     private readonly ILogger<DnsSync> _logger;
+    private readonly ExternalHosts? _file;
+    private readonly TimeSpan _checkInterval;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Timer _timer;
     private IReadOnlyList<HostEntry>? _synced;
+    private bool _stopped;
 
-    public DnsSync(ConfigService config, IHelperClient helper, ILogger<DnsSync> logger)
+    /// <param name="file">The hosts file, to notice when another program changes the block; null checks nothing.</param>
+    public DnsSync(ConfigService config, IHelperClient helper, ILogger<DnsSync> logger, ExternalHosts? file = null, TimeSpan? checkInterval = null)
     {
+        _file = file;
+        _checkInterval = checkInterval ?? CheckInterval;
         _config = config;
         _helper = helper;
         _logger = logger;
-        _timer = new Timer(_ => _ = SyncAsync());
+        _timer = new Timer(_ => _ = CheckAsync());
     }
 
     public DnsSyncStatus Status { get; private set; } = new(HostsSyncState.Pending);
@@ -48,18 +55,44 @@ public sealed class DnsSync : IDisposable
         _timer.Change(TimeSpan.Zero, Timeout.InfiniteTimeSpan);
     }
 
+    /// <summary>What the block should hold now: only the active environment counts.</summary>
+    private static IReadOnlyList<HostEntry> Wanted(SeverinoConfig config) => DnsRules.BlockEntries(Environments.Effective(config).DnsEntries);
+
+    /// <summary>On the timer: sends the block when the entries changed, the last try failed, or the file lost it.</summary>
+    private async Task CheckAsync()
+    {
+        if (_stopped)
+            return;
+        var wanted = Wanted(_config.Current);
+        if (Status.State == HostsSyncState.Synced && _synced is not null && _synced.SequenceEqual(wanted))
+        {
+            if (_file?.Holds(wanted, Status.PendingEntries, dns: true) != false)
+            {
+                Rest();
+                return;
+            }
+            _logger.LogWarning("The DNS block in the hosts file was changed by another program; writing it again");
+        }
+        await SyncAsync();
+    }
+
+    /// <summary>In sync: only the file is worth looking at from time to time.</summary>
+    private void Rest() => _timer.Change(_file is null ? Timeout.InfiniteTimeSpan : _checkInterval, Timeout.InfiniteTimeSpan);
+
     /// <summary>Sends the block again, e.g. right after an approval.</summary>
     public async Task SyncAsync(CancellationToken cancellationToken = default)
     {
         await _gate.WaitAsync(cancellationToken);
         try
         {
-            var entries = DnsRules.BlockEntries(Environments.Effective(_config.Current).DnsEntries);
+            if (_stopped)
+                return;
+            var entries = Wanted(_config.Current);
             var status = await SendAsync(entries, cancellationToken);
             if (status.State == HostsSyncState.Synced)
             {
                 _synced = entries;
-                _timer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+                Rest();
             }
             else
             {
@@ -85,6 +118,8 @@ public sealed class DnsSync : IDisposable
         await _gate.WaitAsync(cancellationToken);
         try
         {
+            _stopped = true;
+            _timer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
             SetStatus(await SendAsync([], cancellationToken));
             _synced = null;
         }
@@ -102,7 +137,7 @@ public sealed class DnsSync : IDisposable
 
     private void OnConfigChanged(object? sender, SeverinoConfig e)
     {
-        if (_synced is not null && _synced.SequenceEqual(DnsRules.BlockEntries(e.DnsEntries)))
+        if (_synced is not null && _synced.SequenceEqual(Wanted(e)))
             return;
         _timer.Change(Debounce, Timeout.InfiniteTimeSpan);
     }

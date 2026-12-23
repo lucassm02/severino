@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Logging;
 using Severino.Core.Configuration;
@@ -19,15 +20,18 @@ public interface IServiceEvents
 /// <summary>
 /// "Atualizar" on its own, while the app is open and not paused: every source with imported
 /// routes is followed, Docker through its events (a container started or stopped), Kubernetes by
-/// asking again every 30 s. Only a change worth telling raises <see cref="Updated"/>.
+/// asking again every 30 s. Only a change worth telling raises <see cref="Updated"/>; errors and
+/// services that are gone stay in <see cref="ServiceRefresher.LastOf"/>. A stopped distro is
+/// waited for, never started.
 /// </summary>
 public sealed class ServiceWatcher(ConfigService config, ServiceRefresher refresher, IServiceEvents events, ILogger<ServiceWatcher> logger,
-    TimeSpan? kubernetesInterval = null, TimeSpan? debounce = null) : IAsyncDisposable
+    TimeSpan? kubernetesInterval = null, TimeSpan? debounce = null, TimeSpan? distroPoll = null) : IAsyncDisposable
 {
     private static readonly TimeSpan MaxBackoff = TimeSpan.FromSeconds(30);
 
     private readonly TimeSpan _kubernetesInterval = kubernetesInterval ?? TimeSpan.FromSeconds(30);
     private readonly TimeSpan _debounce = debounce ?? TimeSpan.FromSeconds(2);
+    private readonly TimeSpan _distroPoll = distroPoll ?? TimeSpan.FromSeconds(10);
     private readonly Lock _gate = new();
     private readonly Dictionary<string, (ServiceOrigin Origin, CancellationTokenSource Stop, Task Loop)> _watching = [];
     private bool _paused;
@@ -66,8 +70,6 @@ public sealed class ServiceWatcher(ConfigService config, ServiceRefresher refres
 
     public ValueTask DisposeAsync() => new(StopAsync());
 
-    private static string Key(ServiceOrigin o) => $"{o.Kind}|{o.Source}|{o.Context}";
-
     private void OnConfigChanged(object? sender, SeverinoConfig e) => Sync();
 
     private void Sync()
@@ -76,24 +78,38 @@ public sealed class ServiceWatcher(ConfigService config, ServiceRefresher refres
         var desired = _paused || !current.Settings.WatchServices ? [] : current.Services
             .Where(s => s.Enabled && s.Origin is { Source.Length: > 0 } o && o.Source != "paste")
             .Select(s => s.Origin! with { Namespace = "", Name = "" })
-            .DistinctBy(Key)
-            .ToDictionary(Key);
+            .DistinctBy(ServiceRefresher.Key)
+            .ToDictionary(ServiceRefresher.Key);
 
         List<(ServiceOrigin Origin, CancellationTokenSource Stop, Task Loop)> stale;
         lock (_gate)
         {
             stale = [.. _watching.Where(w => !desired.ContainsKey(w.Key)).Select(w => w.Value)];
             foreach (var old in stale)
-                _watching.Remove(Key(old.Origin));
+                _watching.Remove(ServiceRefresher.Key(old.Origin));
             foreach (var (key, origin) in desired.Where(d => !_watching.ContainsKey(d.Key)))
             {
                 var stop = new CancellationTokenSource();
-                var loop = origin.Kind == ServiceKind.Docker ? DockerLoopAsync(origin, stop.Token) : KubernetesLoopAsync(origin, stop.Token);
+                var token = stop.Token;
+                var loop = Task.Run(() => origin.Kind == ServiceKind.Docker ? DockerLoopAsync(origin, token) : KubernetesLoopAsync(origin, token));
                 _watching[key] = (origin, stop, loop);
             }
         }
         foreach (var old in stale)
             _ = StopOneAsync(old);
+    }
+
+    /// <summary>
+    /// False while the source's distro is stopped, saying so: a command would start it, and it
+    /// would never stay off while Severino is open.
+    /// </summary>
+    private async Task<bool> IsReadyAsync(ServiceOrigin origin, CancellationToken stop)
+    {
+        var source = CommandSource.FromId(origin.Source);
+        if (await refresher.IsRunningAsync(source, stop))
+            return true;
+        refresher.Report(origin, new(null, string.Format(Strings.Watcher_DistroStopped, source.Distro)));
+        return false;
     }
 
     private async Task KubernetesLoopAsync(ServiceOrigin origin, CancellationToken stop)
@@ -102,8 +118,8 @@ public sealed class ServiceWatcher(ConfigService config, ServiceRefresher refres
         {
             while (true)
             {
-                await Task.Delay(_kubernetesInterval, stop);
                 await RefreshAsync(origin, stop);
+                await Task.Delay(_kubernetesInterval, stop);
             }
         }
         catch (OperationCanceledException)
@@ -117,10 +133,25 @@ public sealed class ServiceWatcher(ConfigService config, ServiceRefresher refres
         var changed = new SemaphoreSlim(0);
         var refreshes = RefreshOnSignalAsync(origin, changed, stop);
         var backoff = TimeSpan.FromSeconds(1);
+        var cleaned = false;
         try
         {
-            while (!stop.IsCancellationRequested)
+            while (true)
             {
+                if (!await IsReadyAsync(origin, stop))
+                {
+                    await Task.Delay(_distroPoll, stop);
+                    continue;
+                }
+                if (!cleaned)
+                {
+                    // What a Severino that was killed may have left there.
+                    await CleanupAsync(origin);
+                    cleaned = true;
+                }
+                // No event tells what changed before the events were on: at the start, and while
+                // docker or the distro was down.
+                changed.Release();
                 var started = Stopwatch.StartNew();
                 var error = await events.WatchDockerAsync(source, Marker(origin), () => changed.Release(), stop);
                 logger.LogDebug("docker events in {Source} ended: {Error}", source, error);
@@ -158,6 +189,9 @@ public sealed class ServiceWatcher(ConfigService config, ServiceRefresher refres
     {
         try
         {
+            if (!await IsReadyAsync(origin, stop))
+                return;
+            // Errors and services that are gone stay in the refresher, for the list to show.
             var outcome = await refresher.RefreshAsync(origin, stop);
             if (outcome.Result is { Updated.Count: > 0 } result)
             {
@@ -167,11 +201,27 @@ public sealed class ServiceWatcher(ConfigService config, ServiceRefresher refres
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogDebug(ex, "Watching {Source}", origin.Source);
+            logger.LogWarning(ex, "Watching {Source}", origin.Source);
         }
     }
 
-    private static string Marker(ServiceOrigin origin) => "severino-watch-" + Math.Abs(Key(origin).GetHashCode()).ToString("x");
+    /// <summary>The same on every run (unlike string.GetHashCode), so a leftover of the last one can be found.</summary>
+    internal static string Marker(ServiceOrigin origin) =>
+        "severino-watch-" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(ServiceRefresher.Key(origin))))[..16];
+
+    private async Task CleanupAsync(ServiceOrigin origin)
+    {
+        try
+        {
+            var source = CommandSource.FromId(origin.Source);
+            if (await refresher.IsRunningAsync(source, CancellationToken.None))
+                await events.CleanupAsync(source, Marker(origin));
+        }
+        catch (Exception ex)
+        {
+            logger.LogDebug(ex, "Watch cleanup");
+        }
+    }
 
     private async Task StopOneAsync((ServiceOrigin Origin, CancellationTokenSource Stop, Task Loop) watching)
     {
@@ -179,16 +229,7 @@ public sealed class ServiceWatcher(ConfigService config, ServiceRefresher refres
         await watching.Loop.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         watching.Stop.Dispose();
         if (watching.Origin.Kind == ServiceKind.Docker)
-        {
-            try
-            {
-                await events.CleanupAsync(CommandSource.FromId(watching.Origin.Source), Marker(watching.Origin));
-            }
-            catch (Exception ex)
-            {
-                logger.LogDebug(ex, "Watch cleanup");
-            }
-        }
+            await CleanupAsync(watching.Origin);
     }
 
     private Task StopAllAsync()
@@ -232,6 +273,7 @@ public sealed class ProcessServiceEvents : IServiceEvents
         try
         {
             process.Start();
+            ChildProcesses.EndWithSeverino(process);
         }
         catch (System.ComponentModel.Win32Exception)
         {

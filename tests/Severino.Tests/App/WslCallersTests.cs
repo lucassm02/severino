@@ -86,6 +86,21 @@ public sealed class WslCallersTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Cleaning_one_distro_writes_the_others_again_since_they_share_the_network()
+    {
+        _runner.Running.Add("Debian");
+        await _wsl.SyncAsync(CancellationToken.None);
+        Assert.Equal(2, _shell.Runs.Count);
+
+        _config.Update(c => c with { Settings = c.Settings with { WslDistros = ["Debian"] } });
+        await _wsl.SyncAsync(CancellationToken.None);
+
+        Assert.Equal(("Ubuntu", WslCallerScript.Remove()), _shell.Runs[^2]);
+        Assert.Equal("Debian", _shell.Runs[^1].Distro);
+        Assert.Contains("127.77.0.2  pedidos.loja", _shell.Runs[^1].Script);
+    }
+
+    [Fact]
     public async Task A_failure_is_shown_and_not_retried_until_asked()
     {
         _shell.Answer = new CommandResult(3, "", "O iptables não está instalado na distro.\n", false);

@@ -19,7 +19,6 @@ namespace Severino.App.ViewModels;
 public sealed partial class ServicesViewModel : ListPageViewModel
 {
     private readonly ServiceRouteService _services;
-    private readonly ServiceDiscovery _discovery;
     private readonly ConfigService _config;
     private readonly HealthMonitor _health;
     private readonly DialogService _dialogs;
@@ -27,13 +26,15 @@ public sealed partial class ServicesViewModel : ListPageViewModel
     private readonly DnsService? _dns;
     private readonly PortForwards? _forwards;
     private readonly HttpsService? _https;
+    private readonly ServiceRefresher _refresher;
 
     public ServicesViewModel(ServiceRouteService services, ServiceDiscovery discovery, ConfigService config, HealthMonitor health, DialogService dialogs, Navigation navigation,
-        DnsService? dns = null, PortForwards? forwards = null, ServiceWatcher? watcher = null, HttpsService? https = null)
+        DnsService? dns = null, PortForwards? forwards = null, ServiceWatcher? watcher = null, HttpsService? https = null, ServiceRefresher? refresher = null)
     {
         _https = https;
+        _refresher = refresher ?? new ServiceRefresher(discovery, services, dns);
+        _refresher.Reported += (_, _) => Dispatch(ApplyReports);
         _services = services;
-        _discovery = discovery;
         _config = config;
         _health = health;
         _dialogs = dialogs;
@@ -152,7 +153,7 @@ public sealed partial class ServicesViewModel : ListPageViewModel
         group.IsRefreshing = true;
         try
         {
-            var outcome = await new ServiceRefresher(_discovery, _services, _dns).RefreshAsync(origin, CancellationToken.None);
+            var outcome = await _refresher.RefreshAsync(origin, CancellationToken.None);
             ShowToast(outcome.Describe());
         }
         finally
@@ -211,6 +212,7 @@ public sealed partial class ServicesViewModel : ListPageViewModel
                     .OfType<DnsDestination>().FirstOrDefault();
             }
         }
+        ApplyReports();
     }
 
     /// <summary>By name, namespace or destination host, so "gateway.k8s" finds what goes through it.</summary>
@@ -219,6 +221,18 @@ public sealed partial class ServicesViewModel : ListPageViewModel
         || service.Names.Any(n => n.Contains(search, StringComparison.OrdinalIgnoreCase))
         || service.Origin?.Namespace.Contains(search, StringComparison.OrdinalIgnoreCase) == true
         || service.Ports.Any(p => p.TargetHost.Contains(search, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>What each source last answered: its error on the group, the services gone on their rows.</summary>
+    private void ApplyReports()
+    {
+        foreach (var group in ServiceGroups)
+        {
+            var last = group.Origin is { } origin ? _refresher.LastOf(origin) : null;
+            group.Problem = last?.Error;
+            foreach (var item in group.Items)
+                item.IsMissing = last?.Result?.Missing.Any(m => m.Id == item.Id) == true;
+        }
+    }
 
     private void ApplyForwards()
     {
@@ -229,11 +243,14 @@ public sealed partial class ServicesViewModel : ListPageViewModel
     private void ApplyHealth(Guid id)
     {
         if (ServiceGroups.SelectMany(g => g.Items).FirstOrDefault(i => i.Id == id) is { Enabled: true } service)
+        {
+            service.DownPorts = _health.DownPorts(id);
             service.Health = _health.IsUp(id) switch
             {
                 true => RouteHealthState.Up,
                 false => RouteHealthState.Down,
                 null => RouteHealthState.Unknown,
             };
+        }
     }
 }

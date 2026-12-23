@@ -134,6 +134,44 @@ public sealed class HostsSyncTests : IDisposable
     }
 
     [Fact]
+    public async Task Switching_the_environment_syncs_even_when_all_items_stay_enabled()
+    {
+        _config.Update(c => c with
+        {
+            Settings = c.Settings with { ActiveEnvironment = "producao" },
+            Routes = [Route("a.sev") with { Environment = "producao" }, Route("b.sev") with { Environment = "staging" }],
+        });
+        _sync.Start();
+        await WaitUntil(() => _helper.Requests.Count == 1);
+        Assert.Equal(["a.sev"], _helper.Requests[0].Domains);
+
+        _config.Update(c => c with { Settings = c.Settings with { ActiveEnvironment = "staging" } });
+
+        await WaitUntil(() => _helper.Requests.Count == 2);
+        Assert.Equal(["b.sev"], _helper.Requests[1].Domains);
+    }
+
+    [Fact]
+    public async Task A_block_changed_by_another_program_is_written_again()
+    {
+        Directory.CreateDirectory(_dir);
+        var path = Path.Combine(_dir, "hosts");
+        File.WriteAllText(path, $"{HostsText.RoutesStart}\r\n127.0.0.1  a.sev\r\n::1        a.sev\r\n{HostsText.RoutesEnd}\r\n");
+        using var file = new Severino.Core.Dns.ExternalHosts(path);
+        using var sync = new HostsSync(_config, _helper, NullLogger<HostsSync>.Instance, file);
+        SetRoutes(Route("a.sev"));
+        await sync.SyncAsync();
+        await sync.SyncAsync();
+        Assert.Equal(HelperProtocol.PingCommand, _helper.Requests[^1].Command); // the block is there
+
+        File.WriteAllText(path, "");
+        await sync.SyncAsync();
+
+        Assert.Equal(HelperProtocol.SyncCommand, _helper.Requests[^1].Command);
+        Assert.Equal(["a.sev"], _helper.Requests[^1].Domains);
+    }
+
+    [Fact]
     public async Task Pause_empties_the_block_until_resumed()
     {
         SetRoutes(Route("a.sev"));

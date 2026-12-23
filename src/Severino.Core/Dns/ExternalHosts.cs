@@ -54,20 +54,41 @@ public sealed class ExternalHosts : IDisposable
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>
+    /// Whether Severino's block still holds <paramref name="entries"/>: another program may have
+    /// rewritten the file. Wildcards and <paramref name="pending"/> entries never go in the block.
+    /// True when the file cannot be read, since that says nothing.
+    /// </summary>
+    public bool Holds(IReadOnlyList<HostEntry> entries, IReadOnlyList<HostEntry>? pending, bool dns)
+    {
+        // Normalized as the Helper does before writing.
+        var valid = dns
+            ? HelperProtocol.TryNormalizeDnsEntries(entries, out var normalized, out _)
+            : HelperProtocol.TryNormalizeEntries(entries, out normalized, out _);
+        if (!valid || ReadText() is not { } text)
+            return true;
+        return normalized!.Where(e => !DomainName.IsWildcard(e.Name) && pending?.Contains(e) != true)
+            .ToHashSet()
+            .SetEquals(HostsText.BlockEntries(text, dns));
+    }
+
     public void Dispose()
     {
         _watcher?.Dispose();
         _debounce?.Dispose();
     }
 
-    private IReadOnlyList<HostsLine> Read()
+    private IReadOnlyList<HostsLine> Read() => ReadText() is { } text ? HostsText.ExternalLines(text) : Lines ?? [];
+
+    /// <summary>The file, "" when there is none, or null when it could not be read.</summary>
+    private string? ReadText()
     {
         // Latin-1, as the Helper reads it: the text of each line must match byte for byte.
         for (var attempt = 0; ; attempt++)
         {
             try
             {
-                return File.Exists(_path) ? HostsText.ExternalLines(Encoding.Latin1.GetString(File.ReadAllBytes(_path))) : [];
+                return File.Exists(_path) ? Encoding.Latin1.GetString(File.ReadAllBytes(_path)) : "";
             }
             catch (IOException) when (attempt < 5)
             {
@@ -75,7 +96,7 @@ public sealed class ExternalHosts : IDisposable
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                return Lines ?? [];
+                return null;
             }
         }
     }
