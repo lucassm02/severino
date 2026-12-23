@@ -495,22 +495,43 @@ Atualize o Severino ou mova o arquivo:
     <value>O nó por onde as NodePorts entram: um IP, ou o nome dele na aba DNS</value>
   </data>
   <data name="Import_ContainersMany" xml:space="preserve">
-    <value>{0} containers rodando</value>
+    <value>{0} containers e serviços do Compose</value>
   </data>
   <data name="Import_ContainersOne" xml:space="preserve">
-    <value>1 container rodando</value>
+    <value>1 container ou serviço do Compose</value>
   </data>
   <data name="Import_CreateRouteFor" xml:space="preserve">
     <value>Criar rota para {0}</value>
   </data>
+  <data name="Import_DockerContextTip" xml:space="preserve">
+    <value>O contexto do docker onde procurar; o atual não muda</value>
+  </data>
+  <data name="Import_DockerStatus" xml:space="preserve">
+    <value>{0}, {1} com porta publicada</value>
+  </data>
   <data name="Import_DockerTip" xml:space="preserve">
-    <value>Perguntar ao docker e mostrar os containers com portas publicadas</value>
+    <value>Perguntar ao docker e mostrar os containers</value>
   </data>
   <data name="Import_FailedMany" xml:space="preserve">
     <value>{0} ficaram de fora</value>
   </data>
   <data name="Import_FailedOne" xml:space="preserve">
     <value>1 ficou de fora</value>
+  </data>
+  <data name="Import_FilterAll" xml:space="preserve">
+    <value>Mostrar todos</value>
+  </data>
+  <data name="Import_FilterImported" xml:space="preserve">
+    <value>Já importados</value>
+  </data>
+  <data name="Import_FilterName" xml:space="preserve">
+    <value>Mostrar</value>
+  </data>
+  <data name="Import_FilterNotImported" xml:space="preserve">
+    <value>Ainda não importados</value>
+  </data>
+  <data name="Import_FoldTip" xml:space="preserve">
+    <value>Mostrar ou esconder os serviços</value>
   </data>
   <data name="Import_FoundName" xml:space="preserve">
     <value>Serviços encontrados</value>
@@ -519,13 +540,13 @@ Atualize o Severino ou mova o arquivo:
     <value>Importar {0}</value>
   </data>
   <data name="Import_IngressHeader" xml:space="preserve">
-    <value>Cada host vira uma rota web, na aba Rotas.</value>
-  </data>
-  <data name="Import_IngressHeaderTarget" xml:space="preserve">
-    <value>Cada host vira uma rota web, na aba Rotas, para {0}, com o Host original, sem passar pela internet.</value>
+    <value>Cada host vira uma rota web, na aba Rotas, direto para o controlador de Ingress: com o Host original, sem passar pela internet.</value>
   </data>
   <data name="Import_IngressMany" xml:space="preserve">
     <value>{0} Ingress, como {1}</value>
+  </data>
+  <data name="Import_IngressNoAnswer" xml:space="preserve">
+    <value>O controlador não responde daqui agora.</value>
   </data>
   <data name="Import_IngressRouteMany" xml:space="preserve">
     <value>{0} rotas de Ingress</value>
@@ -536,8 +557,11 @@ Atualize o Severino ou mova o arquivo:
   <data name="Import_InList" xml:space="preserve">
     <value>{0} na lista</value>
   </data>
+  <data name="Import_KubernetesContextTip" xml:space="preserve">
+    <value>O contexto do kubectl onde procurar; o atual não muda</value>
+  </data>
   <data name="Import_KubernetesStatus" xml:space="preserve">
-    <value>{0} · {1}, {2} com acesso de fora</value>
+    <value>{0} · {1}: {2} com acesso direto, {3} por port-forward</value>
   </data>
   <data name="Import_KubernetesTip" xml:space="preserve">
     <value>Perguntar ao kubectl e mostrar os services</value>
@@ -550,6 +574,36 @@ Atualize o Severino ou mova o arquivo:
   </data>
   <data name="Import_LookIn" xml:space="preserve">
     <value>Procurar em</value>
+  </data>
+  <data name="Import_MarkAll" xml:space="preserve">
+    <value>Marcar tudo em {0}</value>
+  </data>
+  <data name="Import_MarkAllTip" xml:space="preserve">
+    <value>Marca o que responde daqui; port-forwards só entram juntos quando não há outro acesso</value>
+  </data>
+  <data name="Import_MarkHttp" xml:space="preserve">
+    <value>Passar pelo proxy</value>
+  </data>
+  <data name="Import_MarkHttpTip" xml:space="preserve">
+    <value>As portas que parecem HTTP aparecem em Requisições e aceitam HTTPS e regras. O gRPC sem TLS continua indo direto à porta, sem isso. Dá para mudar depois em cada serviço.</value>
+  </data>
+  <data name="Import_NameFull" xml:space="preserve">
+    <value>Completo</value>
+  </data>
+  <data name="Import_NameFullTip" xml:space="preserve">
+    <value>No Kubernetes, pedidos.loja.svc e pedidos.loja.svc.cluster.local; no Docker, o nome do container</value>
+  </data>
+  <data name="Import_NameQualified" xml:space="preserve">
+    <value>Qualificado: pedidos.loja</value>
+  </data>
+  <data name="Import_NameQualifiedTip" xml:space="preserve">
+    <value>Com o namespace, ou o projeto do Compose: separa o db de dois projetos</value>
+  </data>
+  <data name="Import_Names" xml:space="preserve">
+    <value>Nomes</value>
+  </data>
+  <data name="Import_NameShort" xml:space="preserve">
+    <value>Curto: pedidos</value>
   </data>
   <data name="Import_NodeName" xml:space="preserve">
     <value>IP de um nó</value>
@@ -579,13 +633,13 @@ Atualize o Severino ou mova o arquivo:
     <value>Nenhum service ou container no texto.</value>
   </data>
   <data name="Import_PasteHint" xml:space="preserve">
-    <value>Cole a saída de kubectl get svc -A -o json ou de docker ps --format json.</value>
+    <value>Cole a saída de kubectl get svc -A -o json, de docker inspect ou de docker ps --format json.</value>
   </data>
   <data name="Import_PasteSource" xml:space="preserve">
     <value>Colar saída de comando</value>
   </data>
   <data name="Import_PasteUnknown" xml:space="preserve">
-    <value>Não reconheci o texto. Cole a saída de kubectl get svc -A -o json ou de docker ps --format json.</value>
+    <value>Não reconheci o texto. Cole a saída de kubectl get svc -A -o json, de docker inspect ou de docker ps --format json.</value>
   </data>
   <data name="Import_PortForward" xml:space="preserve">
     <value>{0} → kubectl port-forward, que o Severino mantém rodando</value>
@@ -595,9 +649,6 @@ Atualize o Severino ou mova o arquivo:
   </data>
   <data name="Import_SearchPlaceholder" xml:space="preserve">
     <value>Buscar por nome ou namespace</value>
-  </data>
-  <data name="Import_SelectNamespace" xml:space="preserve">
-    <value>Marcar o namespace inteiro</value>
   </data>
   <data name="Import_ServiceMany" xml:space="preserve">
     <value>{0} services</value>
@@ -619,9 +670,6 @@ Atualize o Severino ou mova o arquivo:
   </data>
   <data name="Import_Title" xml:space="preserve">
     <value>Importar serviços</value>
-  </data>
-  <data name="Import_UnselectNamespace" xml:space="preserve">
-    <value>Desmarcar o namespace</value>
   </data>
   <data name="Import_UpdatedMany" xml:space="preserve">
     <value>{0} atualizados</value>
@@ -1009,6 +1057,9 @@ Atualize o Severino ou mova o arquivo:
   </data>
   <data name="Services_ByHand" xml:space="preserve">
     <value>Criados à mão</value>
+  </data>
+  <data name="Services_ContainerStopped" xml:space="preserve">
+    <value>Container parado: volta a responder quando ele iniciar</value>
   </data>
   <data name="Services_CopyName" xml:space="preserve">
     <value>Copiar nome</value>
@@ -2126,7 +2177,7 @@ Adicionar esses domínios às exceções do proxy? Eles entram na mesma lista de
     <value>port-forward esperando {0} iniciar</value>
   </data>
   <data name="Services_Missing" xml:space="preserve">
-    <value>Não encontrado na origem agora: removido, parado ou sem porta acessível</value>
+    <value>Não encontrado na origem agora: removido ou sem porta acessível</value>
   </data>
   <data name="Health_PortDown" xml:space="preserve">
     <value>Porta {0} sem resposta</value>
@@ -2160,5 +2211,47 @@ Adicionar esses domínios às exceções do proxy? Eles entram na mesma lista de
   </data>
   <data name="Requests_Caller" xml:space="preserve">
     <value>Veio de</value>
+  </data>
+  <data name="Source_Add" xml:space="preserve">
+    <value>Adicionar</value>
+  </data>
+  <data name="Source_CheckedAt" xml:space="preserve">
+    <value>conferido às {0}</value>
+  </data>
+  <data name="Source_Dismiss" xml:space="preserve">
+    <value>Dispensar</value>
+  </data>
+  <data name="Source_DismissTip" xml:space="preserve">
+    <value>Não sugere estes de novo</value>
+  </data>
+  <data name="Source_NewAdd" xml:space="preserve">
+    <value>Adicionar sozinho</value>
+  </data>
+  <data name="Source_NewIgnore" xml:space="preserve">
+    <value>Não fazer nada</value>
+  </data>
+  <data name="Source_NewMany" xml:space="preserve">
+    <value>{0} serviços novos: {1}</value>
+  </data>
+  <data name="Source_NewOne" xml:space="preserve">
+    <value>1 serviço novo: {0}</value>
+  </data>
+  <data name="Source_NewServices" xml:space="preserve">
+    <value>Serviços novos</value>
+  </data>
+  <data name="Source_NewServicesTip" xml:space="preserve">
+    <value>Para o que surgir depois nos namespaces, ou projetos do Compose, de onde você importar.</value>
+  </data>
+  <data name="Source_NewSuggest" xml:space="preserve">
+    <value>Sugerir</value>
+  </data>
+  <data name="Source_Open" xml:space="preserve">
+    <value>Importar mais daqui…</value>
+  </data>
+  <data name="Source_RemoveMissing" xml:space="preserve">
+    <value>Remover os não encontrados</value>
+  </data>
+  <data name="Source_Review" xml:space="preserve">
+    <value>Escolher…</value>
   </data>
 </root>

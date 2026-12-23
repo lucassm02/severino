@@ -15,7 +15,7 @@
 ## What it does
 
 - **Routes**, for the browser: `meuapp.sev → localhost:3000`, with HTTPS from a local certificate authority that only signs your domains. Also by path (`meuapp.sev/api`), by wildcard (`*.meuapp.sev`), in groups that switch on and off together, and to a folder Severino serves itself. Per route: CORS, headers, a delay or a failure on purpose.
-- **Services**, for databases, queues and the rest: `postgres.database:5432` reaches the cluster over any protocol. Imports from Kubernetes (NodePort, managed port-forward, Ingress) and from Docker, on Windows or in WSL, and fixes the ports on its own when they change.
+- **Services**, for databases, queues and the rest: `postgres.database:5432` reaches the cluster over any protocol. Imports from Kubernetes (NodePort, managed port-forward, Ingress) and from Docker, on Windows or in WSL, fixes the ports on its own when they change, and suggests the services that show up later.
 - **DNS**, for other machines: `banco.interno → 10.0.0.8`, kept with the app closed. Also shows the hosts lines other programs wrote, without touching them unless you ask.
 - **Environments**: the same name, like `sql.banco`, in production, staging and the rest, switched from the status bar or the tray.
 - **Project files**: a `severino.json` in the repository brings the project's routes, services and DNS entries, after a preview.

@@ -11,10 +11,10 @@
     mc:Ignorable="d"
     d:DataContext="{d:DesignInstance Type=vm:ImportServicesViewModel}"
     Title="{x:Static res:Strings.Import_Title}"
-    Width="860"
-    Height="680"
-    MinWidth="640"
-    MinHeight="480"
+    Width="1000"
+    Height="800"
+    MinWidth="820"
+    MinHeight="560"
     ShowInTaskbar="False"
     WindowStartupLocation="CenterOwner"
     WindowBackdropType="Mica"
@@ -46,12 +46,14 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
 
             <!-- Where to look -->
-            <DockPanel Grid.Row="0" LastChildFill="False">
+            <DockPanel Grid.Row="0" Grid.ColumnSpan="2" LastChildFill="False">
                 <TextBlock DockPanel.Dock="Left" Margin="0,0,8,0" VerticalAlignment="Center" Text="{x:Static res:Strings.Import_LookIn}" />
                 <ComboBox
                     DockPanel.Dock="Left"
@@ -85,16 +87,41 @@
             </DockPanel>
 
             <!-- What each tool answered -->
-            <Grid Grid.Row="1" Margin="0,10,0,0" Visibility="{Binding IsDiscovery, Converter={StaticResource TrueToVisible}}">
+            <Grid Grid.Row="1" Grid.ColumnSpan="2" Margin="0,10,0,0" Visibility="{Binding IsDiscovery, Converter={StaticResource TrueToVisible}}">
                 <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" MinHeight="36" />
+                    <RowDefinition Height="Auto" MinHeight="36" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
+                <ComboBox
+                    Grid.Row="0"
+                    Grid.Column="1"
+                    MinWidth="180"
+                    MaxWidth="300"
+                    Margin="0,0,12,4"
+                    VerticalAlignment="Center"
+                    ItemsSource="{Binding KubernetesContexts}"
+                    SelectedItem="{Binding SelectedKubernetesContext}"
+                    ToolTip="{x:Static res:Strings.Import_KubernetesContextTip}"
+                    AutomationProperties.Name="{x:Static res:Strings.Import_KubernetesContextTip}"
+                    Visibility="{Binding HasKubernetesContexts, Converter={StaticResource TrueToVisible}}" />
+                <ComboBox
+                    Grid.Row="1"
+                    Grid.Column="1"
+                    MinWidth="180"
+                    MaxWidth="300"
+                    Margin="0,0,12,0"
+                    VerticalAlignment="Center"
+                    ItemsSource="{Binding DockerContexts}"
+                    SelectedItem="{Binding SelectedDockerContext}"
+                    ToolTip="{x:Static res:Strings.Import_DockerContextTip}"
+                    AutomationProperties.Name="{x:Static res:Strings.Import_DockerContextTip}"
+                    Visibility="{Binding HasDockerContexts, Converter={StaticResource TrueToVisible}}" />
                 <CheckBox
                     Grid.Row="0"
                     Grid.Column="0"
@@ -114,11 +141,11 @@
                 <TextBlock
                     Grid.Row="2"
                     Grid.Column="0"
-                    Grid.ColumnSpan="2"
+                    Grid.ColumnSpan="3"
                     Style="{StaticResource StatusText}"
                     Text="{x:Static res:Strings.Import_NoTool}"
                     Visibility="{Binding NoTool, Converter={StaticResource TrueToVisible}}" />
-                <TextBlock Grid.Row="0" Grid.Column="1" VerticalAlignment="Center" Text="{Binding KubernetesStatus}" Visibility="{Binding KubernetesStatus, Converter={StaticResource NullToCollapsed}}">
+                <TextBlock Grid.Row="0" Grid.Column="2" VerticalAlignment="Center" Text="{Binding KubernetesStatus}" Visibility="{Binding KubernetesStatus, Converter={StaticResource NullToCollapsed}}">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock" BasedOn="{StaticResource StatusText}">
                             <Style.Triggers>
@@ -129,7 +156,7 @@
                         </Style>
                     </TextBlock.Style>
                 </TextBlock>
-                <TextBlock Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" Text="{Binding DockerStatus}" Visibility="{Binding DockerStatus, Converter={StaticResource NullToCollapsed}}">
+                <TextBlock Grid.Row="1" Grid.Column="2" VerticalAlignment="Center" Text="{Binding DockerStatus}" Visibility="{Binding DockerStatus, Converter={StaticResource NullToCollapsed}}">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock" BasedOn="{StaticResource StatusText}">
                             <Style.Triggers>
@@ -143,7 +170,7 @@
             </Grid>
 
             <!-- Pasted output -->
-            <StackPanel Grid.Row="2" Margin="0,10,0,0" Visibility="{Binding IsPaste, Converter={StaticResource TrueToVisible}}">
+            <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Margin="0,10,0,0" Visibility="{Binding IsPaste, Converter={StaticResource TrueToVisible}}">
                 <TextBlock
                     Style="{StaticResource StatusText}"
                     Text="{x:Static res:Strings.Import_PasteHint}" />
@@ -185,17 +212,19 @@
                     Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" />
                 <ComboBox
                     Grid.Column="1"
-                    MinWidth="200"
+                    MinWidth="160"
                     Margin="8,0,0,0"
                     ItemsSource="{Binding Namespaces}"
                     SelectedItem="{Binding SelectedNamespace}"
                     AutomationProperties.Name="Namespace" />
-                <ui:Button
+                <ComboBox
                     Grid.Column="2"
+                    MinWidth="150"
                     Margin="8,0,0,0"
-                    Content="{Binding SelectNamespaceLabel}"
-                    Command="{Binding SelectNamespaceCommand}"
-                    IsEnabled="{Binding CanSelectNamespace}" />
+                    ItemsSource="{Binding Filters}"
+                    SelectedItem="{Binding SelectedFilter}"
+                    DisplayMemberPath="Label"
+                    AutomationProperties.Name="{x:Static res:Strings.Import_FilterName}" />
             </Grid>
 
             <!-- Candidates -->
@@ -206,7 +235,7 @@
                 BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
                 Visibility="{Binding HasCandidates, Converter={StaticResource TrueToVisible}}">
                 <ListBox
-                    ItemsSource="{Binding Visible}"
+                    ItemsSource="{Binding Rows}"
                     Background="Transparent"
                     BorderThickness="0"
                     VirtualizingPanel.IsVirtualizing="True"
@@ -225,9 +254,59 @@
                             </Setter>
                         </Style>
                     </ListBox.ItemContainerStyle>
-                    <ListBox.ItemTemplate>
+                    <ListBox.Resources>
+                        <DataTemplate DataType="{x:Type vm:NamespaceItemViewModel}">
+                            <Border
+                                Padding="12,6"
+                                Background="{DynamicResource ControlFillColorDefaultBrush}"
+                                BorderThickness="0,0,0,1"
+                                BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
+                                <DockPanel>
+                                    <CheckBox
+                                        DockPanel.Dock="Left"
+                                        MinWidth="0"
+                                        Margin="0,0,8,0"
+                                        IsThreeState="False"
+                                        IsChecked="{Binding IsMarked, Mode=OneWay}"
+                                        IsEnabled="{Binding CanMark}"
+                                        Command="{Binding MarkCommand}"
+                                        ToolTip="{x:Static res:Strings.Import_MarkAllTip}"
+                                        AutomationProperties.Name="{Binding Name, StringFormat={x:Static res:Strings.Import_MarkAll}}" />
+                                    <ui:Button
+                                        DockPanel.Dock="Right"
+                                        Padding="6"
+                                        Appearance="Transparent"
+                                        Command="{Binding FoldCommand}"
+                                        ToolTip="{x:Static res:Strings.Import_FoldTip}"
+                                        AutomationProperties.Name="{x:Static res:Strings.Import_FoldTip}">
+                                        <ui:SymbolIcon>
+                                            <ui:SymbolIcon.Style>
+                                                <Style TargetType="ui:SymbolIcon">
+                                                    <Setter Property="Symbol" Value="ChevronRight24" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsOpen}" Value="True">
+                                                            <Setter Property="Symbol" Value="ChevronDown24" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </ui:SymbolIcon.Style>
+                                        </ui:SymbolIcon>
+                                    </ui:Button>
+                                    <TextBlock
+                                        DockPanel.Dock="Right"
+                                        Margin="12,0"
+                                        VerticalAlignment="Center"
+                                        Style="{StaticResource StatusText}"
+                                        Text="{Binding Count}" />
+                                    <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                                        <Run FontWeight="SemiBold" Text="{Binding Name, Mode=OneWay}" />
+                                        <Run FontSize="12" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="{Binding KindText, Mode=OneWay, StringFormat='  {0}'}" />
+                                    </TextBlock>
+                                </DockPanel>
+                            </Border>
+                        </DataTemplate>
                         <DataTemplate DataType="{x:Type vm:CandidateItemViewModel}">
-                            <Border Padding="12,8" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
+                            <Border Padding="28,8,12,8" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
                                 <Border.Style>
                                     <Style TargetType="Border">
                                         <Style.Triggers>
@@ -253,8 +332,7 @@
                                     <StackPanel Grid.Column="1">
                                         <TextBlock TextTrimming="CharacterEllipsis">
                                             <Run FontWeight="SemiBold" Text="{Binding Name, Mode=OneWay}" />
-                                            <Run Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Namespace, Mode=OneWay, StringFormat='  {0}'}" />
-                                            <Run Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="{Binding KindText, Mode=OneWay, StringFormat='  ·  {0}'}" />
+                                            <Run Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="{Binding KindText, Mode=OneWay, StringFormat='  {0}'}" />
                                         </TextBlock>
                                         <TextBlock Style="{StaticResource StatusText}" Text="{Binding Detail}" />
                                         <TextBlock
@@ -264,6 +342,7 @@
                                             Text="{Binding NamesText}"
                                             ToolTip="{Binding NamesText}"
                                             Visibility="{Binding CanImport, Converter={StaticResource TrueToVisible}}" />
+                                        <TextBlock Style="{StaticResource StatusText}" Text="{Binding Note}" Visibility="{Binding Note, Converter={StaticResource NullToCollapsed}}" />
                                         <TextBlock
                                             Style="{StaticResource Caution}"
                                             Text="{x:Static res:Strings.Import_NoReadyPods}"
@@ -278,65 +357,87 @@
                                 </Grid>
                             </Border>
                         </DataTemplate>
-                    </ListBox.ItemTemplate>
+                        <!-- Ingress hosts: web routes to the controller, Host kept -->
+                        <DataTemplate DataType="{x:Type vm:IngressHeaderViewModel}">
+                            <Border
+                                Padding="12,8"
+                                Background="{DynamicResource ControlFillColorDefaultBrush}"
+                                BorderThickness="0,0,0,1"
+                                BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
+                                <StackPanel>
+                                    <TextBlock FontWeight="SemiBold" Text="Ingress" />
+                                    <TextBlock Style="{StaticResource StatusText}" Text="{x:Static res:Strings.Import_IngressHeader}" />
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                        <DataTemplate DataType="{x:Type vm:IngressItemViewModel}">
+                            <Border Padding="28,8,12,8" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
+                                <DockPanel>
+                                    <CheckBox
+                                        DockPanel.Dock="Left"
+                                        MinWidth="0"
+                                        Margin="0,0,8,0"
+                                        VerticalAlignment="Top"
+                                        IsChecked="{Binding IsSelected}"
+                                        IsEnabled="{Binding CanImport}"
+                                        AutomationProperties.Name="{Binding Host, StringFormat={x:Static res:Strings.Import_CreateRouteFor}}" />
+                                    <StackPanel>
+                                        <TextBlock FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Text="{Binding Host}" />
+                                        <TextBlock Style="{StaticResource StatusText}" Text="{Binding Detail}" />
+                                        <TextBlock Style="{StaticResource Caution}" Text="{Binding Warning}" Visibility="{Binding Warning, Converter={StaticResource NullToCollapsed}}" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ListBox.Resources>
                 </ListBox>
             </Border>
 
-            <!-- Ingress hosts: web routes to the controller, Host kept -->
-            <StackPanel Grid.Row="5" Margin="0,12,0,0" Visibility="{Binding HasIngresses, Converter={StaticResource TrueToVisible}}">
-                <TextBlock FontWeight="SemiBold" Text="Ingress" />
-                <TextBlock Style="{StaticResource StatusText}" TextWrapping="Wrap" Text="{Binding IngressHeader}" />
-                <Border
-                    Margin="0,6,0,0"
-                    MaxHeight="150"
-                    BorderThickness="1"
-                    CornerRadius="6"
-                    BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
-                    <ScrollViewer VerticalScrollBarVisibility="Auto">
-                        <ItemsControl ItemsSource="{Binding Ingresses}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate DataType="{x:Type vm:IngressItemViewModel}">
-                                    <DockPanel Margin="12,6">
-                                        <CheckBox
-                                            DockPanel.Dock="Left"
-                                            MinWidth="0"
-                                            Margin="0,0,8,0"
-                                            VerticalAlignment="Top"
-                                            IsChecked="{Binding IsSelected}"
-                                            IsEnabled="{Binding CanImport}"
-                                            AutomationProperties.Name="{Binding Host, StringFormat={x:Static res:Strings.Import_CreateRouteFor}}" />
-                                        <StackPanel>
-                                            <TextBlock>
-                                                <Run FontWeight="SemiBold" Text="{Binding Host, Mode=OneWay}" />
-                                                <Run Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="{Binding Detail, Mode=OneWay, StringFormat='  {0}'}" />
-                                            </TextBlock>
-                                            <TextBlock Style="{StaticResource Caution}" Text="{Binding Warning}" Visibility="{Binding Warning, Converter={StaticResource NullToCollapsed}}" />
-                                        </StackPanel>
-                                    </DockPanel>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
-                </Border>
-            </StackPanel>
+            <!-- How they come in -->
+            <ScrollViewer
+                Grid.Row="3"
+                Grid.RowSpan="2"
+                Grid.Column="1"
+                Width="270"
+                Margin="20,14,0,0"
+                VerticalScrollBarVisibility="Auto"
+                Visibility="{Binding HasCandidates, Converter={StaticResource TrueToVisible}}">
+                <StackPanel Margin="0,0,18,8">
+                    <TextBlock FontWeight="SemiBold" Text="{x:Static res:Strings.Import_Names}" />
+                    <CheckBox Content="{x:Static res:Strings.Import_NameShort}" IsChecked="{Binding ShortNames}" />
+                    <CheckBox Content="{x:Static res:Strings.Import_NameQualified}" ToolTip="{x:Static res:Strings.Import_NameQualifiedTip}" IsChecked="{Binding QualifiedNames}" />
+                    <CheckBox Content="{x:Static res:Strings.Import_NameFull}" ToolTip="{x:Static res:Strings.Import_NameFullTip}" IsChecked="{Binding FullNames}" />
 
-            <!-- Where the imported items go -->
-            <DockPanel Grid.Row="6" Margin="0,12,0,0" Visibility="{Binding HasCandidates, Converter={StaticResource TrueToVisible}}">
-                <TextBlock DockPanel.Dock="Left" Margin="0,0,8,0" VerticalAlignment="Center" Text="{x:Static res:Strings.Env_Field}" />
-                <ComboBox
-                    DockPanel.Dock="Left"
-                    Width="180"
-                    Margin="0,0,12,0"
-                    VerticalAlignment="Center"
-                    IsEditable="True"
-                    IsTextSearchEnabled="False"
-                    ItemsSource="{Binding EnvironmentSuggestions}"
-                    Text="{Binding Environment, UpdateSourceTrigger=PropertyChanged}"
-                    AutomationProperties.Name="{x:Static res:Strings.Env_FieldName}" />
-                <TextBlock VerticalAlignment="Center" Style="{StaticResource StatusText}" Text="{x:Static res:Strings.Env_FieldHint}" />
-            </DockPanel>
+                    <StackPanel Margin="0,16,0,0" Visibility="{Binding HasHttpPorts, Converter={StaticResource TrueToVisible}}">
+                        <TextBlock FontWeight="SemiBold" Text="HTTP" />
+                        <CheckBox IsChecked="{Binding MarkHttp}" AutomationProperties.Name="{x:Static res:Strings.Import_MarkHttp}">
+                            <TextBlock TextWrapping="Wrap" Text="{x:Static res:Strings.Import_MarkHttp}" />
+                        </CheckBox>
+                        <TextBlock Style="{StaticResource StatusText}" Text="{x:Static res:Strings.Import_MarkHttpTip}" />
+                    </StackPanel>
 
-            <DockPanel Grid.Row="7" Margin="0,16,0,0">
+                    <TextBlock Margin="0,16,0,6" FontWeight="SemiBold" Text="{x:Static res:Strings.Env_Field}" />
+                    <ComboBox
+                        IsEditable="True"
+                        IsTextSearchEnabled="False"
+                        ItemsSource="{Binding EnvironmentSuggestions}"
+                        Text="{Binding Environment, UpdateSourceTrigger=PropertyChanged}"
+                        AutomationProperties.Name="{x:Static res:Strings.Env_FieldName}" />
+                    <TextBlock Margin="0,4,0,0" Style="{StaticResource StatusText}" Text="{x:Static res:Strings.Env_FieldHint}" />
+
+                    <StackPanel Margin="0,16,0,0" Visibility="{Binding IsDiscovery, Converter={StaticResource TrueToVisible}}">
+                        <TextBlock Margin="0,0,0,6" FontWeight="SemiBold" Text="{x:Static res:Strings.Source_NewServices}" />
+                        <ComboBox
+                            ItemsSource="{Binding NewServicesChoices}"
+                            SelectedItem="{Binding SelectedNewServices}"
+                            DisplayMemberPath="Label"
+                            AutomationProperties.Name="{x:Static res:Strings.Source_NewServices}" />
+                        <TextBlock Margin="0,4,0,0" Style="{StaticResource StatusText}" Text="{x:Static res:Strings.Source_NewServicesTip}" />
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+
+            <DockPanel Grid.Row="5" Grid.ColumnSpan="2" Margin="0,16,0,0">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                     <ui:Button MinWidth="96" Content="{x:Static res:Strings.Common_Cancel}" IsCancel="True" Command="{Binding CancelCommand}" />
                     <ui:Button

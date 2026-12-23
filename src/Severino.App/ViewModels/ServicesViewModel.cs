@@ -34,6 +34,7 @@ public sealed partial class ServicesViewModel : ListPageViewModel
         _https = https;
         _refresher = refresher ?? new ServiceRefresher(discovery, services, dns);
         _refresher.Reported += (_, _) => Dispatch(ApplyReports);
+        _refresher.Asked += (_, _) => Dispatch(ApplyReports);
         _services = services;
         _config = config;
         _health = health;
@@ -66,9 +67,15 @@ public sealed partial class ServicesViewModel : ListPageViewModel
     protected override void OnSearch() => Reconcile(_config.Current, force: true);
 
     [RelayCommand]
-    private void ImportServices()
+    private void ImportServices() => OpenImport(null);
+
+    /// <summary>The import window on the group's source, with what is new there marked.</summary>
+    [RelayCommand]
+    private void ReviewSource(ServiceGroupViewModel group) => OpenImport(group.Origin);
+
+    private void OpenImport(ServiceOrigin? start)
     {
-        if (_dialogs.ImportServices() is not { } outcome)
+        if (_dialogs.ImportServices(start) is not { } outcome)
             return;
         var result = outcome.Services;
         // Imported from a distro: its apps are the likely callers, so the distro gets the names too.
@@ -87,6 +94,32 @@ public sealed partial class ServicesViewModel : ListPageViewModel
             ShowToast(message, Strings.Common_SeeInRoutes, () => _navigation.Show(AppTab.Routes));
         else
             ShowToast(message);
+    }
+
+    [RelayCommand]
+    private void AddNew(ServiceGroupViewModel group)
+    {
+        if (group.Origin is { } origin)
+            ShowToast(Describe(_refresher.AddNew(origin), 0));
+    }
+
+    [RelayCommand]
+    private void DismissNew(ServiceGroupViewModel group)
+    {
+        if (group.Origin is { } origin)
+            _refresher.DismissNew(origin);
+    }
+
+    [RelayCommand]
+    private void SetNewServices(NewServicesOption option) =>
+        _services.UpdateSource(option.Group.Origin!, s => s with { NewServices = option.Value });
+
+    /// <summary>Removes the services of the group the source does not have any more.</summary>
+    [RelayCommand]
+    private void RemoveMissing(ServiceGroupViewModel group)
+    {
+        var missing = group.Items.Where(i => i.IsMissing).Select(i => i.Id).ToList();
+        RemoveServices(missing, Plural(missing.Count, Strings.Services_RemovedOne, Strings.Services_RemovedMany));
     }
 
     /// <summary>"3 serviços importados.", "2 serviços importados · 1 rota web criada na aba Rotas."</summary>
@@ -222,15 +255,25 @@ public sealed partial class ServicesViewModel : ListPageViewModel
         || service.Origin?.Namespace.Contains(search, StringComparison.OrdinalIgnoreCase) == true
         || service.Ports.Any(p => p.TargetHost.Contains(search, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>What each source last answered: its error on the group, the services gone on their rows.</summary>
+    /// <summary>What each source last answered: its error and what is new on the group, the services gone on their rows.</summary>
     private void ApplyReports()
     {
         foreach (var group in ServiceGroups)
         {
             var last = group.Origin is { } origin ? _refresher.LastOf(origin) : null;
             group.Problem = last?.Error;
+            group.AskedAt = last?.At;
             foreach (var item in group.Items)
+            {
                 item.IsMissing = last?.Result?.Missing.Any(m => m.Id == item.Id) == true;
+                item.IsStopped = last?.Result?.Stopped.Any(m => m.Id == item.Id) == true;
+            }
+            group.HasMissing = group.Items.Any(i => i.IsMissing);
+            if (group is { CanRefresh: true, Origin: { } source })
+            {
+                group.ShowNew(_refresher.NewOf(source));
+                group.ShowOptions(_services.SourceOf(source).NewServices);
+            }
         }
     }
 

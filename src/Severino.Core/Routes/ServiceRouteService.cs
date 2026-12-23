@@ -15,16 +15,34 @@ public sealed class ServiceRouteService(ConfigService config, Dns.ExternalHosts?
     private IEnumerable<string> OtherNames(SeverinoConfig c, string environment) =>
         Dns.DnsRules.Names(c.DnsEntries, environment).Concat(external?.Names ?? Enumerable.Empty<string>());
 
-    public IReadOnlyList<PlannedService> Plan(IReadOnlyList<ServiceCandidate> candidates, string environment = "") =>
-        ServiceImport.Plan(candidates, Services, config.Current.Routes, OtherNames(config.Current, environment), environment);
+    /// <summary>The cluster or engine of <paramref name="origin"/>, with the choices kept for it.</summary>
+    public ServiceSource SourceOf(ServiceOrigin origin) => ServiceSources.For(config.Current, origin);
+
+    /// <summary>Changes what is kept for a source, saving it when it was not yet.</summary>
+    public void UpdateSource(ServiceOrigin origin, Func<ServiceSource, ServiceSource> change) =>
+        config.Update(c =>
+        {
+            var before = ServiceSources.For(c, origin);
+            var after = change(before);
+            return after == before && c.Sources.Contains(before) ? c : ServiceSources.Put(c, after);
+        });
+
+    /// <summary>What <paramref name="found"/> has of new, to suggest (see <see cref="ServiceSources.NewIn"/>).</summary>
+    public IReadOnlyList<DiscoveredService> NewIn(ServiceOrigin origin, IReadOnlyList<DiscoveredService> found) =>
+        ServiceSources.NewIn(config.Current, origin, found);
+
+    public IReadOnlyList<PlannedService> Plan(IReadOnlyList<ServiceCandidate> candidates, ImportChoices? choices = null) =>
+        ServiceImport.Plan(candidates, Services, config.Current.Routes, OtherNames(config.Current, choices?.Environment ?? ""), choices);
 
     /// <summary>Saves the plan's routes in one change, planned again against the config as it is now.</summary>
-    public IReadOnlyList<PlannedService> Import(IReadOnlyList<ServiceCandidate> candidates, string environment = "")
+    public IReadOnlyList<PlannedService> Import(IReadOnlyList<ServiceCandidate> candidates, ImportChoices? choices = null)
     {
         IReadOnlyList<PlannedService> plan = [];
         config.Update(c =>
         {
-            plan = ServiceImport.Plan(candidates, c.Services, c.Routes, OtherNames(c, environment), environment);
+            plan = ServiceImport.Plan(candidates, c.Services, c.Routes, OtherNames(c, choices?.Environment ?? ""), choices);
+            if (plan.All(p => p.Route is null))
+                return c;
             var services = c.Services.ToList();
             foreach (var planned in plan.Where(p => p.Route is not null))
             {

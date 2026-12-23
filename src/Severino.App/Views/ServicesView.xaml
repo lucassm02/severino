@@ -90,6 +90,31 @@
                                     Click="OnMoreClick">
                                     <ui:Button.ContextMenu>
                                         <ContextMenu>
+                                            <MenuItem
+                                                Header="{x:Static res:Strings.Source_Open}"
+                                                Command="{Binding Data.ReviewSourceCommand, Source={StaticResource Root}}"
+                                                CommandParameter="{Binding}"
+                                                Visibility="{Binding CanRefresh, Converter={StaticResource TrueToVisible}}" />
+                                            <MenuItem
+                                                Header="{x:Static res:Strings.Source_NewServices}"
+                                                ItemsSource="{Binding NewServicesOptions}"
+                                                Visibility="{Binding CanRefresh, Converter={StaticResource TrueToVisible}}">
+                                                <MenuItem.ItemContainerStyle>
+                                                    <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+                                                        <Setter Property="Header" Value="{Binding Label}" />
+                                                        <Setter Property="IsCheckable" Value="True" />
+                                                        <Setter Property="IsChecked" Value="{Binding IsChosen, Mode=OneWay}" />
+                                                        <Setter Property="Command" Value="{Binding Data.SetNewServicesCommand, Source={StaticResource Root}}" />
+                                                        <Setter Property="CommandParameter" Value="{Binding}" />
+                                                    </Style>
+                                                </MenuItem.ItemContainerStyle>
+                                            </MenuItem>
+                                            <Separator Visibility="{Binding CanRefresh, Converter={StaticResource TrueToVisible}}" />
+                                            <MenuItem
+                                                Header="{x:Static res:Strings.Source_RemoveMissing}"
+                                                Command="{Binding Data.RemoveMissingCommand, Source={StaticResource Root}}"
+                                                CommandParameter="{Binding}"
+                                                Visibility="{Binding HasMissing, Converter={StaticResource TrueToVisible}}" />
                                             <MenuItem Header="{x:Static res:Strings.Services_RemoveGroup}" Command="{Binding Data.RemoveGroupCommand, Source={StaticResource Root}}" CommandParameter="{Binding}" />
                                         </ContextMenu>
                                     </ui:Button.ContextMenu>
@@ -110,11 +135,10 @@
                                     Margin="0,0,8,0"
                                     IsIndeterminate="True"
                                     Visibility="{Binding IsRefreshing, Converter={StaticResource TrueToVisible}}" />
-                                <ui:TextBlock
-                                    VerticalAlignment="Center"
-                                    FontTypography="BodyStrong"
-                                    TextTrimming="CharacterEllipsis"
-                                    Text="{Binding Title}" />
+                                <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                                    <Run FontWeight="SemiBold" Text="{Binding Title, Mode=OneWay}" />
+                                    <Run FontSize="12" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="{Binding StatusText, Mode=OneWay, StringFormat='  {0}'}" />
+                                </TextBlock>
                             </DockPanel>
                             <TextBlock
                                 Margin="0,0,17,6"
@@ -123,6 +147,32 @@
                                 Foreground="{DynamicResource SystemFillColorCautionBrush}"
                                 Text="{Binding Problem}"
                                 Visibility="{Binding Problem, Converter={StaticResource NullToCollapsed}}" />
+                            <!-- What showed up at the source since the last import -->
+                            <ui:Card Margin="0,0,17,6" Padding="16,8" Visibility="{Binding NewText, Converter={StaticResource NullToCollapsed}}">
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Margin="12,0,0,0" Orientation="Horizontal">
+                                        <ui:Button
+                                            MinWidth="96"
+                                            Appearance="Primary"
+                                            Content="{x:Static res:Strings.Source_Add}"
+                                            Command="{Binding Data.AddNewCommand, Source={StaticResource Root}}"
+                                            CommandParameter="{Binding}" />
+                                        <ui:Button
+                                            Margin="8,0,0,0"
+                                            Content="{x:Static res:Strings.Source_Review}"
+                                            Command="{Binding Data.ReviewSourceCommand, Source={StaticResource Root}}"
+                                            CommandParameter="{Binding}" />
+                                        <ui:Button
+                                            Margin="8,0,0,0"
+                                            Appearance="Transparent"
+                                            Content="{x:Static res:Strings.Source_Dismiss}"
+                                            ToolTip="{x:Static res:Strings.Source_DismissTip}"
+                                            Command="{Binding Data.DismissNewCommand, Source={StaticResource Root}}"
+                                            CommandParameter="{Binding}" />
+                                    </StackPanel>
+                                    <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding NewText}" />
+                                </DockPanel>
+                            </ui:Card>
                             <ItemsControl ItemsSource="{Binding Items}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate DataType="{x:Type vm:ServiceItemViewModel}">
@@ -215,8 +265,8 @@
                                                         FontSize="12"
                                                         TextTrimming="CharacterEllipsis"
                                                         Foreground="{DynamicResource SystemFillColorCautionBrush}"
-                                                        Text="{x:Static res:Strings.Services_Missing}"
-                                                        Visibility="{Binding IsMissing, Converter={StaticResource TrueToVisible}}" />
+                                                        Text="{Binding AbsenceText}"
+                                                        Visibility="{Binding AbsenceText, Converter={StaticResource NullToCollapsed}}" />
                                                     <TextBlock Text="{Binding ForwardText}" ToolTip="{Binding ForwardText}" Visibility="{Binding ForwardText, Converter={StaticResource NullToCollapsed}}">
                                                         <TextBlock.Style>
                                                             <Style TargetType="TextBlock" BasedOn="{StaticResource RowCaption}">

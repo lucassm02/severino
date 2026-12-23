@@ -70,12 +70,15 @@ public sealed class PortForwardTests : IAsyncLifetime
     public async Task It_runs_restarts_and_stops_with_the_route()
     {
         var route = Forwarded("fila", ports: 5672);
+        // Restarting lasts one second: heard from the event, since polling can miss it on a busy machine.
+        var seen = new System.Collections.Concurrent.ConcurrentQueue<PortForwardStatus?>();
+        _forwards.Changed += (_, _) => seen.Enqueue(_forwards.StatusOf(route.Id));
         _config.Update(c => c with { Services = [route] });
         _forwards.Start();
 
         await WaitUntil(() => _forwards.StatusOf(route.Id)?.State == PortForwardState.Running);
         _runner.EndCurrent("error: lost connection to pod");
-        await WaitUntil(() => _forwards.StatusOf(route.Id) is { State: PortForwardState.Restarting, Detail: "error: lost connection to pod" });
+        await WaitUntil(() => seen.Contains(new PortForwardStatus(PortForwardState.Restarting, "error: lost connection to pod")));
         await WaitUntil(() => _runner.Runs >= 2);
 
         _config.Update(c => c with { Services = [route with { Enabled = false }] });

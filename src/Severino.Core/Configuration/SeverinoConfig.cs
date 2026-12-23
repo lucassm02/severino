@@ -18,6 +18,9 @@ public sealed record SeverinoConfig
     /// <summary>Service routes: names forwarded as plain TCP, usually imported from Kubernetes or Docker.</summary>
     public IReadOnlyList<ServiceRoute> Services { get; set; } = [];
 
+    /// <summary>The clusters and Docker engines services came from, and how to treat each one.</summary>
+    public IReadOnlyList<ServiceSource> Sources { get; set; } = [];
+
     /// <summary>Plain name → address entries, kept in the hosts while the app is closed or paused.</summary>
     public IReadOnlyList<DnsEntry> DnsEntries { get; set; } = [];
 }
@@ -311,6 +314,62 @@ public sealed record ServiceOrigin
 
     /// <summary>Service or Compose service name, as the source calls it.</summary>
     public string Name { get; set; } = "";
+}
+
+/// <summary>
+/// A cluster or a Docker engine some service came from, found by <see cref="Kind"/>,
+/// <see cref="Place"/> and <see cref="Context"/>, the same three that a <see cref="ServiceOrigin"/>
+/// has. Keeps the choices of the import, for the services that show up there later.
+/// </summary>
+public sealed record ServiceSource
+{
+    public ServiceKind Kind { get; set; }
+
+    /// <summary>Where the tool runs: "windows" or "wsl:Ubuntu-22.04".</summary>
+    public string Place { get; set; } = "";
+
+    /// <summary>The kubectl context, or the Docker engine ID.</summary>
+    public string Context { get; set; } = "";
+
+    /// <summary>The <c>docker --context</c> that reaches the engine; empty for docker's current one.</summary>
+    public string DockerContext { get; set; } = "";
+
+    /// <summary>Where new services of this source go; empty for always on.</summary>
+    public string Environment { get; set; } = "";
+
+    /// <summary>Which names a new service gets.</summary>
+    public IReadOnlyList<NameForm> Names { get; set; } = [NameForm.Short, NameForm.Qualified, NameForm.Full];
+
+    public NewServices NewServices { get; set; } = NewServices.Suggest;
+
+    /// <summary>
+    /// "namespace/name" of what the person has already seen there, imported or not: anything else
+    /// is new. Null until the source is first read, so an old import does not flood with suggestions.
+    /// </summary>
+    public IReadOnlyList<string>? Known { get; set; }
+}
+
+/// <summary>The forms of a service's name, from the shortest.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<NameForm>))]
+public enum NameForm
+{
+    /// <summary><c>pedidos</c></summary>
+    [JsonStringEnumMemberName("short")] Short,
+
+    /// <summary><c>pedidos.loja</c>: with the namespace, or the Compose project.</summary>
+    [JsonStringEnumMemberName("qualified")] Qualified,
+
+    /// <summary><c>pedidos.loja.svc.cluster.local</c>, or the container's own name.</summary>
+    [JsonStringEnumMemberName("full")] Full,
+}
+
+/// <summary>What to do when a service shows up in a namespace, or Compose project, some service came from.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<NewServices>))]
+public enum NewServices
+{
+    [JsonStringEnumMemberName("suggest")] Suggest,
+    [JsonStringEnumMemberName("add")] Add,
+    [JsonStringEnumMemberName("ignore")] Ignore,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<ServiceKind>))]

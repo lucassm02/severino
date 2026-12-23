@@ -64,9 +64,10 @@ public sealed class DialogService(RouteService routes, ServiceRouteService servi
     };
 
     /// <summary>The "Importar serviços" window; returns what was imported, or null when cancelled.</summary>
-    public ImportOutcome? ImportServices()
+    /// <param name="start">The source to open on, with what is new there marked.</param>
+    public ImportOutcome? ImportServices(ServiceOrigin? start = null)
     {
-        var viewModel = new ImportServicesViewModel(discovery, services, config, dns?.Destinations(), routes);
+        var viewModel = new ImportServicesViewModel(discovery, services, config, dns?.Destinations(), routes, start);
         var window = new ImportServicesWindow(viewModel) { Owner = Application.Current.MainWindow };
         return window.ShowDialog() == true ? new ImportOutcome(viewModel.Result ?? [], viewModel.IngressRoutes) : null;
     }

@@ -8,16 +8,22 @@ namespace Severino.Core.Discovery;
 /// <summary>A host name some Ingress of the cluster answers for, like staging.empresa.com.br.</summary>
 /// <param name="Ingresses">"namespace/name" of the Ingresses that use the host.</param>
 /// <param name="Address">The controller's address, when an Ingress status gives it.</param>
-public sealed record IngressHost(string Host, IReadOnlyList<string> Ingresses, string? Address);
+/// <param name="Tls">The Ingress has a certificate for the host: controllers then send HTTP to HTTPS.</param>
+/// <param name="Target">Where the controller answers for this host; null when it could not be found.</param>
+/// <param name="Answers">False when the target did not answer from here.</param>
+public sealed record IngressHost(string Host, IReadOnlyList<string> Ingresses, string? Address, bool Tls = false, string? Target = null, bool Answers = true);
 
 /// <summary>Reads kubectl's JSON into service route candidates.</summary>
 public static class KubernetesDiscovery
 {
+    /// <summary>What the services of the usual Ingress controllers have in their names.</summary>
+    private static readonly string[] Controllers = ["ingress", "traefik", "haproxy", "contour", "envoy", "kong"];
+
     /// <summary>Every host of every Ingress rule, once each, with the Ingresses that use it.</summary>
     public static IReadOnlyList<IngressHost> Ingresses(string ingressesJson)
     {
         using var doc = JsonDocument.Parse(ingressesJson);
-        var hosts = new Dictionary<string, (List<string> Ingresses, string? Address)>(StringComparer.Ordinal);
+        var hosts = new Dictionary<string, (List<string> Ingresses, string? Address, bool Tls)>(StringComparer.Ordinal);
         foreach (var item in Items(doc.RootElement))
         {
             var metadata = item.GetProperty("metadata");
@@ -25,6 +31,7 @@ public static class KubernetesDiscovery
             var address = FirstLoadBalancerAddress(item);
             if (!item.TryGetProperty("spec", out var spec) || !spec.TryGetProperty("rules", out var rules) || rules.ValueKind != JsonValueKind.Array)
                 continue;
+            var secured = TlsHosts(spec);
             foreach (var rule in rules.EnumerateArray())
             {
                 if (!rule.TryGetProperty("host", out var hostElement) || hostElement.GetString() is not { Length: > 0 } raw)
@@ -33,28 +40,45 @@ public static class KubernetesDiscovery
                 if (!valid)
                     continue;
                 if (!hosts.TryGetValue(host!, out var entry))
-                    hosts[host!] = entry = ([], null);
+                    entry = ([], null, false);
                 if (!entry.Ingresses.Contains(id))
                     entry.Ingresses.Add(id);
-                if (entry.Address is null && address is not null)
-                    hosts[host!] = (entry.Ingresses, address);
+                hosts[host!] = (entry.Ingresses, entry.Address ?? address, entry.Tls || secured.Contains(raw));
             }
         }
-        return [.. hosts.OrderBy(h => h.Key, StringComparer.Ordinal).Select(h => new IngressHost(h.Key, h.Value.Ingresses, h.Value.Address))];
+        return [.. hosts.OrderBy(h => h.Key, StringComparer.Ordinal).Select(h => new IngressHost(h.Key, h.Value.Ingresses, h.Value.Address, h.Value.Tls))];
+    }
+
+    private static HashSet<string> TlsHosts(JsonElement spec)
+    {
+        var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (!spec.TryGetProperty("tls", out var tls) || tls.ValueKind != JsonValueKind.Array)
+            return result;
+        foreach (var entry in tls.EnumerateArray())
+            if (entry.TryGetProperty("hosts", out var names) && names.ValueKind == JsonValueKind.Array)
+                result.UnionWith(names.EnumerateArray().Select(n => n.GetString()).OfType<string>());
+        return result;
     }
 
     /// <summary>
-    /// Where the Ingress controller answers HTTP: the address an Ingress status gives, on port 80,
-    /// else port 80 of the controller's service (its external IP, load balancer or node port).
+    /// Where the Ingress controller may answer for <paramref name="host"/>, the likeliest first: the
+    /// address in the status of its own Ingress, or of another one, then the service of a known
+    /// controller (its external IP, load balancer or node port). HTTPS for a host with a
+    /// certificate, since the controller would only redirect plain HTTP.
     /// </summary>
-    public static string? IngressTarget(IReadOnlyList<IngressHost> hosts, IReadOnlyList<DiscoveredService> services)
+    public static IReadOnlyList<ServicePort> IngressTargets(IngressHost host, IReadOnlyList<IngressHost> hosts, IReadOnlyList<DiscoveredService> services)
     {
-        if (hosts.Select(h => h.Address).FirstOrDefault(a => a is not null) is { } address)
-            return $"http://{(address.Contains(':') ? $"[{address}]" : address)}:80";
-        var controller = services.FirstOrDefault(s => s.Name.Contains("ingress", StringComparison.Ordinal)
-            && s.Name.Contains("controller", StringComparison.Ordinal) && s.Ports.Any(p => p.Port == 80));
-        return controller?.Ports.First(p => p.Port == 80) is { } port ? $"http://{port.TargetHost}:{port.TargetPort}" : null;
+        var port = host.Tls ? 443 : 80;
+        var addresses = new[] { host.Address }.Concat(hosts.Select(h => h.Address)).OfType<string>()
+            .Select(a => new ServicePort { Port = port, TargetHost = a, TargetPort = port });
+        var controllers = services.Where(s => Controllers.Any(c => s.Name.Contains(c, StringComparison.Ordinal)))
+            .OrderByDescending(s => s.Name.Contains("controller", StringComparison.Ordinal))
+            .SelectMany(s => s.Ports.Where(p => p.Port == port).Select(p => p with { Http = false }));
+        return [.. addresses.Concat(controllers).Distinct()];
     }
+
+    public static string IngressUrl(ServicePort target) =>
+        $"{(target.Port == 443 ? "https" : "http")}://{(target.TargetHost.Contains(':') ? $"[{target.TargetHost}]" : target.TargetHost)}:{target.TargetPort}";
 
     /// <summary>The four names a service answers to inside the cluster, short first.</summary>
     public static IReadOnlyList<string> NameVariants(string name, string @namespace) =>
@@ -115,7 +139,7 @@ public static class KubernetesDiscovery
     /// <summary>
     /// Every service, importable or not. The destination of each TCP port, in order of preference:
     /// a load balancer IP, an external IP (as an ingress controller often has), or the NodePort
-    /// on <paramref name="nodeAddress"/>. Only ClusterIP, with neither, cannot be reached.
+    /// on <paramref name="nodeAddress"/>. Only ClusterIP, with neither, needs a port-forward.
     /// </summary>
     public static IReadOnlyList<DiscoveredService> Services(string servicesJson, string? nodeAddress, IReadOnlySet<string>? ready)
     {
@@ -137,6 +161,7 @@ public static class KubernetesDiscovery
 
             var ports = new List<ServicePort>();
             var clusterPorts = new List<int>();
+            var httpPorts = new List<int>();
             var kind = type;
             if (spec.TryGetProperty("ports", out var portList) && portList.ValueKind == JsonValueKind.Array)
             {
@@ -147,6 +172,8 @@ public static class KubernetesDiscovery
                         continue;
                     var number = port.GetProperty("port").GetInt32();
                     clusterPorts.Add(number);
+                    if (LooksHttp(port, number))
+                        httpPorts.Add(number);
                     if (loadBalancer is not null)
                         ports.Add(new() { Port = number, TargetHost = loadBalancer, TargetPort = number });
                     else if (external is not null)
@@ -166,11 +193,29 @@ public static class KubernetesDiscovery
                 : type == "ExternalName" ? Strings.Kube_ExternalName
                 : type is "NodePort" or "LoadBalancer" && nodeAddress is null ? Strings.Kube_PickNode
                 : Strings.Kube_ClusterIpOnly;
-            // ClusterIP only: a kubectl port-forward that Severino keeps running reaches it.
-            var forwardable = ports.Count == 0 && type == "ClusterIP" && clusterPorts.Count > 0 ? clusterPorts : null;
-            result.Add(new(ServiceKind.Kubernetes, @namespace, name, NameVariants(name, @namespace), ports, isReady, kind, unreachable, forwardable));
+            result.Add(new(ServiceKind.Kubernetes, @namespace, name, NameVariants(name, @namespace), ports, isReady, kind, unreachable,
+                type == "ExternalName" ? null : clusterPorts, httpPorts));
         }
         return [.. result.OrderBy(s => s.Namespace, StringComparer.Ordinal).ThenBy(s => s.Name, StringComparer.Ordinal)];
+    }
+
+    /// <summary>
+    /// By what the port says of itself: its appProtocol, then its name, as service meshes read it
+    /// ("http", "http-web"); only a port that says nothing goes by its number. gRPC and HTTP/2
+    /// are left out, since they would not go through the proxy as plain HTTP.
+    /// </summary>
+    private static bool LooksHttp(JsonElement port, int number)
+    {
+        if (port.TryGetProperty("appProtocol", out var protocol) && protocol.GetString() is { Length: > 0 } app)
+            return app.ToLowerInvariant() is "http" or "kubernetes.io/ws";
+        if (port.TryGetProperty("name", out var nameElement) && nameElement.GetString() is { Length: > 0 } name)
+        {
+            if (name is "http" || name.StartsWith("http-", StringComparison.Ordinal))
+                return true;
+            if (new[] { "http2", "https", "grpc", "tcp", "tls", "h2c" }.Any(p => name.StartsWith(p, StringComparison.Ordinal)))
+                return false;
+        }
+        return number is 80 or 8080;
     }
 
     private static string? FirstLoadBalancerAddress(JsonElement service)

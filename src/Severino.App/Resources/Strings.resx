@@ -495,22 +495,43 @@ Update Severino or move the file:
     <value>The node NodePorts come in through: an IP, or its name in the DNS tab</value>
   </data>
   <data name="Import_ContainersMany" xml:space="preserve">
-    <value>{0} containers running</value>
+    <value>{0} containers and Compose services</value>
   </data>
   <data name="Import_ContainersOne" xml:space="preserve">
-    <value>1 container running</value>
+    <value>1 container or Compose service</value>
   </data>
   <data name="Import_CreateRouteFor" xml:space="preserve">
     <value>Create a route for {0}</value>
   </data>
+  <data name="Import_DockerContextTip" xml:space="preserve">
+    <value>The docker context to look in; it does not change the current one</value>
+  </data>
+  <data name="Import_DockerStatus" xml:space="preserve">
+    <value>{0}, {1} with a published port</value>
+  </data>
   <data name="Import_DockerTip" xml:space="preserve">
-    <value>Ask docker and show the containers with published ports</value>
+    <value>Ask docker and show the containers</value>
   </data>
   <data name="Import_FailedMany" xml:space="preserve">
     <value>{0} left out</value>
   </data>
   <data name="Import_FailedOne" xml:space="preserve">
     <value>1 left out</value>
+  </data>
+  <data name="Import_FilterAll" xml:space="preserve">
+    <value>Show all</value>
+  </data>
+  <data name="Import_FilterImported" xml:space="preserve">
+    <value>Already imported</value>
+  </data>
+  <data name="Import_FilterName" xml:space="preserve">
+    <value>Show</value>
+  </data>
+  <data name="Import_FilterNotImported" xml:space="preserve">
+    <value>Not imported yet</value>
+  </data>
+  <data name="Import_FoldTip" xml:space="preserve">
+    <value>Show or hide the services</value>
   </data>
   <data name="Import_FoundName" xml:space="preserve">
     <value>Services found</value>
@@ -519,13 +540,13 @@ Update Severino or move the file:
     <value>Import {0}</value>
   </data>
   <data name="Import_IngressHeader" xml:space="preserve">
-    <value>Each host becomes a web route, in the Routes tab.</value>
-  </data>
-  <data name="Import_IngressHeaderTarget" xml:space="preserve">
-    <value>Each host becomes a web route, in the Routes tab, to {0}, with the original Host, without going through the internet.</value>
+    <value>Each host becomes a web route, in the Routes tab, straight to the Ingress controller: with the original Host, without going through the internet.</value>
   </data>
   <data name="Import_IngressMany" xml:space="preserve">
     <value>{0} Ingress, like {1}</value>
+  </data>
+  <data name="Import_IngressNoAnswer" xml:space="preserve">
+    <value>The controller does not answer from here now.</value>
   </data>
   <data name="Import_IngressRouteMany" xml:space="preserve">
     <value>{0} Ingress routes</value>
@@ -536,8 +557,11 @@ Update Severino or move the file:
   <data name="Import_InList" xml:space="preserve">
     <value>{0} in the list</value>
   </data>
+  <data name="Import_KubernetesContextTip" xml:space="preserve">
+    <value>The kubectl context to look in; it does not change the current one</value>
+  </data>
   <data name="Import_KubernetesStatus" xml:space="preserve">
-    <value>{0} · {1}, {2} reachable from outside</value>
+    <value>{0} · {1}: {2} reached directly, {3} by port-forward</value>
   </data>
   <data name="Import_KubernetesTip" xml:space="preserve">
     <value>Ask kubectl and show the services</value>
@@ -550,6 +574,36 @@ Update Severino or move the file:
   </data>
   <data name="Import_LookIn" xml:space="preserve">
     <value>Look in</value>
+  </data>
+  <data name="Import_MarkAll" xml:space="preserve">
+    <value>Tick everything in {0}</value>
+  </data>
+  <data name="Import_MarkAllTip" xml:space="preserve">
+    <value>Ticks what answers from here; port-forwards only come along when there is nothing else</value>
+  </data>
+  <data name="Import_MarkHttp" xml:space="preserve">
+    <value>Through the proxy</value>
+  </data>
+  <data name="Import_MarkHttpTip" xml:space="preserve">
+    <value>The ports that look like HTTP show up in Requests and take HTTPS and rules. gRPC without TLS keeps going straight to the port, without them. Each service can be changed later.</value>
+  </data>
+  <data name="Import_NameFull" xml:space="preserve">
+    <value>Full</value>
+  </data>
+  <data name="Import_NameFullTip" xml:space="preserve">
+    <value>In Kubernetes, pedidos.loja.svc and pedidos.loja.svc.cluster.local; in Docker, the name of the container</value>
+  </data>
+  <data name="Import_NameQualified" xml:space="preserve">
+    <value>Qualified: pedidos.loja</value>
+  </data>
+  <data name="Import_NameQualifiedTip" xml:space="preserve">
+    <value>With the namespace, or the Compose project: tells apart the db of two projects</value>
+  </data>
+  <data name="Import_Names" xml:space="preserve">
+    <value>Names</value>
+  </data>
+  <data name="Import_NameShort" xml:space="preserve">
+    <value>Short: pedidos</value>
   </data>
   <data name="Import_NodeName" xml:space="preserve">
     <value>IP of a node</value>
@@ -579,13 +633,13 @@ Update Severino or move the file:
     <value>No service or container in the text.</value>
   </data>
   <data name="Import_PasteHint" xml:space="preserve">
-    <value>Paste the output of kubectl get svc -A -o json or of docker ps --format json.</value>
+    <value>Paste the output of kubectl get svc -A -o json, of docker inspect or of docker ps --format json.</value>
   </data>
   <data name="Import_PasteSource" xml:space="preserve">
     <value>Paste a command output</value>
   </data>
   <data name="Import_PasteUnknown" xml:space="preserve">
-    <value>Could not recognize the text. Paste the output of kubectl get svc -A -o json or of docker ps --format json.</value>
+    <value>Could not recognize the text. Paste the output of kubectl get svc -A -o json, of docker inspect or of docker ps --format json.</value>
   </data>
   <data name="Import_PortForward" xml:space="preserve">
     <value>{0} → kubectl port-forward, which Severino keeps running</value>
@@ -595,9 +649,6 @@ Update Severino or move the file:
   </data>
   <data name="Import_SearchPlaceholder" xml:space="preserve">
     <value>Search by name or namespace</value>
-  </data>
-  <data name="Import_SelectNamespace" xml:space="preserve">
-    <value>Tick the whole namespace</value>
   </data>
   <data name="Import_ServiceMany" xml:space="preserve">
     <value>{0} services</value>
@@ -619,9 +670,6 @@ Update Severino or move the file:
   </data>
   <data name="Import_Title" xml:space="preserve">
     <value>Import services</value>
-  </data>
-  <data name="Import_UnselectNamespace" xml:space="preserve">
-    <value>Untick the namespace</value>
   </data>
   <data name="Import_UpdatedMany" xml:space="preserve">
     <value>{0} updated</value>
@@ -1009,6 +1057,9 @@ Update Severino or move the file:
   </data>
   <data name="Services_ByHand" xml:space="preserve">
     <value>Made by hand</value>
+  </data>
+  <data name="Services_ContainerStopped" xml:space="preserve">
+    <value>Container stopped: it answers again once it starts</value>
   </data>
   <data name="Services_CopyName" xml:space="preserve">
     <value>Copy name</value>
@@ -2126,7 +2177,7 @@ Add these domains to the proxy exceptions? They go into the same Internet Option
     <value>port-forward waiting for {0} to start</value>
   </data>
   <data name="Services_Missing" xml:space="preserve">
-    <value>Not found at the source now: removed, stopped or with no reachable port</value>
+    <value>Not found at the source now: removed or with no reachable port</value>
   </data>
   <data name="Health_PortDown" xml:space="preserve">
     <value>Port {0} not answering</value>
@@ -2160,5 +2211,47 @@ Add these domains to the proxy exceptions? They go into the same Internet Option
   </data>
   <data name="Requests_Caller" xml:space="preserve">
     <value>Came from</value>
+  </data>
+  <data name="Source_Add" xml:space="preserve">
+    <value>Add</value>
+  </data>
+  <data name="Source_CheckedAt" xml:space="preserve">
+    <value>checked at {0}</value>
+  </data>
+  <data name="Source_Dismiss" xml:space="preserve">
+    <value>Dismiss</value>
+  </data>
+  <data name="Source_DismissTip" xml:space="preserve">
+    <value>Does not suggest these again</value>
+  </data>
+  <data name="Source_NewAdd" xml:space="preserve">
+    <value>Add on their own</value>
+  </data>
+  <data name="Source_NewIgnore" xml:space="preserve">
+    <value>Do nothing</value>
+  </data>
+  <data name="Source_NewMany" xml:space="preserve">
+    <value>{0} new services: {1}</value>
+  </data>
+  <data name="Source_NewOne" xml:space="preserve">
+    <value>1 new service: {0}</value>
+  </data>
+  <data name="Source_NewServices" xml:space="preserve">
+    <value>New services</value>
+  </data>
+  <data name="Source_NewServicesTip" xml:space="preserve">
+    <value>For what shows up later in the namespaces, or Compose projects, you import from.</value>
+  </data>
+  <data name="Source_NewSuggest" xml:space="preserve">
+    <value>Suggest</value>
+  </data>
+  <data name="Source_Open" xml:space="preserve">
+    <value>Import more from here…</value>
+  </data>
+  <data name="Source_RemoveMissing" xml:space="preserve">
+    <value>Remove those not found</value>
+  </data>
+  <data name="Source_Review" xml:space="preserve">
+    <value>Choose…</value>
   </data>
 </root>

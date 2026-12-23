@@ -25,6 +25,19 @@ public sealed record SourceOption(CommandSource? Source, bool Stopped = false)
 /// <summary>What one source answered, kept so switching back does not ask again.</summary>
 public sealed record SourceScan(KubernetesResult? Kubernetes, DockerResult? Docker);
 
+/// <summary>A choice in a list, with its text for the person.</summary>
+public sealed record Choice<T>(T Value, string Label)
+{
+    public override string ToString() => Label;
+}
+
+public enum ImportFilter
+{
+    All,
+    NotImported,
+    Imported,
+}
+
 /// <summary>The "Importar serviços" window.</summary>
 public sealed partial class ImportServicesViewModel : ObservableObject
 {
@@ -43,35 +56,23 @@ public sealed partial class ImportServicesViewModel : ObservableObject
     /// <summary>The Ingress hosts of the cluster: each one marked becomes a web route to the controller.</summary>
     public ObservableCollection<IngressItemViewModel> Ingresses { get; } = [];
 
-    [ObservableProperty]
-    public partial bool HasIngresses { get; set; }
-
-    /// <summary>"Hosts dos Ingress: rotas web para http://192.168.203.100:80, com o Host original".</summary>
-    [ObservableProperty]
-    public partial string? IngressHeader { get; set; }
-
-    private string? _ingressTarget;
     private IReadOnlyList<IngressHost> _ingressHosts = [];
 
     /// <summary>The web routes made from Ingress hosts by the import.</summary>
     public IReadOnlyList<string> IngressRoutes { get; private set; } = [];
 
-    private void SetIngresses(IReadOnlyList<IngressHost> hosts, string? target)
+    private void SetIngresses(IReadOnlyList<IngressHost> hosts)
     {
         var marked = Ingresses.Where(i => i.IsSelected).Select(i => i.Host).ToHashSet(StringComparer.Ordinal);
-        _ingressTarget = target;
         _ingressHosts = hosts;
         Ingresses.Clear();
         foreach (var host in _routes is null ? [] : hosts)
         {
-            var conflict = target is null ? Strings.Import_NoIngressController
-                : _routes!.Validate(new RouteEntry { Domain = host.Host, Target = target, Environment = ChosenEnvironment }) is { IsValid: false } errors ? errors.Domain ?? errors.Target
+            var conflict = host.Target is null ? Strings.Import_NoIngressController
+                : _routes!.Validate(new RouteEntry { Domain = host.Host, Target = host.Target, Environment = ChosenEnvironment }) is { IsValid: false } errors ? errors.Domain ?? errors.Target
                 : null;
             Ingresses.Add(new IngressItemViewModel(host, conflict, () => UpdatePlan()) { IsSelected = conflict is null && marked.Contains(host.Host) });
         }
-        HasIngresses = Ingresses.Count > 0;
-        IngressHeader = target is null ? Strings.Import_IngressHeader
-            : string.Format(Strings.Import_IngressHeaderTarget, target);
     }
 
     /// <summary>DNS name → node IP, for the nodes the hosts has a name for.</summary>
@@ -81,8 +82,9 @@ public sealed partial class ImportServicesViewModel : ObservableObject
     private string? _nodeChoice;
 
     public ImportServicesViewModel(ServiceDiscovery discovery, ServiceRouteService services, ConfigService config,
-        IReadOnlyList<Core.Dns.DnsDestination>? destinations = null, RouteService? routes = null)
+        IReadOnlyList<Core.Dns.DnsDestination>? destinations = null, RouteService? routes = null, ServiceOrigin? start = null)
     {
+        _start = start;
         _discovery = discovery;
         _services = services;
         _config = config;
@@ -91,6 +93,8 @@ public sealed partial class ImportServicesViewModel : ObservableObject
         UseKubernetes = config.Current.State.ImportKubernetes;
         UseDocker = config.Current.State.ImportDocker;
         EnvironmentSuggestions = services.EnvironmentNames;
+        SelectedNewServices = NewServicesChoices[0];
+        SelectedFilter = Filters[0];
         _toolsReady = true;
     }
 
@@ -108,10 +112,83 @@ public sealed partial class ImportServicesViewModel : ObservableObject
 
     partial void OnEnvironmentChanged(string value)
     {
-        SetIngresses(_ingressHosts, _ingressTarget);
+        SetIngresses(_ingressHosts);
         UpdatePlan();
+        // What is imported already depends on the environment.
+        ApplyFilter();
     }
 
+    /// <summary>The source to open on, with what is new there already marked; null for the first with something to import.</summary>
+    private readonly ServiceOrigin? _start;
+
+    /// <summary><c>pedidos</c>.</summary>
+    [ObservableProperty]
+    public partial bool ShortNames { get; set; } = true;
+
+    /// <summary><c>pedidos.loja</c>.</summary>
+    [ObservableProperty]
+    public partial bool QualifiedNames { get; set; } = true;
+
+    /// <summary><c>pedidos.loja.svc.cluster.local</c>, or the container's name.</summary>
+    [ObservableProperty]
+    public partial bool FullNames { get; set; } = true;
+
+    partial void OnShortNamesChanged(bool value) => OnChoiceChanged();
+
+    partial void OnQualifiedNamesChanged(bool value) => OnChoiceChanged();
+
+    partial void OnFullNamesChanged(bool value) => OnChoiceChanged();
+
+    private void OnChoiceChanged()
+    {
+        if (!_batch)
+            UpdatePlan();
+    }
+
+    /// <summary>Off by default: a gRPC server on a port that only looks like HTTP would stop working.</summary>
+    [ObservableProperty]
+    public partial bool MarkHttp { get; set; }
+
+    /// <summary>Some service found has a port that looks like HTTP.</summary>
+    [ObservableProperty]
+    public partial bool HasHttpPorts { get; set; }
+
+    public IReadOnlyList<Choice<NewServices>> NewServicesChoices { get; } = NewServicesOptions();
+
+    public static IReadOnlyList<Choice<NewServices>> NewServicesOptions() =>
+    [
+        new(NewServices.Suggest, Strings.Source_NewSuggest),
+        new(NewServices.Add, Strings.Source_NewAdd),
+        new(NewServices.Ignore, Strings.Source_NewIgnore),
+    ];
+
+    [ObservableProperty]
+    public partial Choice<NewServices>? SelectedNewServices { get; set; }
+
+    private IReadOnlyList<NameForm> NameForms =>
+        [.. new[] { (ShortNames, NameForm.Short), (QualifiedNames, NameForm.Qualified), (FullNames, NameForm.Full) }.Where(f => f.Item1).Select(f => f.Item2)];
+
+    private ImportChoices Choices => new(ChosenEnvironment, NameForms is { Count: > 0 } forms ? forms : null, MarkHttp);
+
+    /// <summary>The choices of last time for the source on screen, once each time another one shows up.</summary>
+    private void ShowChoicesOf(IReadOnlyList<ServiceOrigin> origins)
+    {
+        var key = string.Join('\n', origins.Select(ServiceRefresher.Key));
+        if (key == _choicesOf)
+            return;
+        _choicesOf = key;
+        if (origins.Select(_services.SourceOf).FirstOrDefault(s => _config.Current.Sources.Contains(s) || s.Environment.Length > 0) is not { } source)
+            return;
+        _batch = true;
+        ShortNames = source.Names.Contains(NameForm.Short);
+        QualifiedNames = source.Names.Contains(NameForm.Qualified);
+        FullNames = source.Names.Contains(NameForm.Full);
+        SelectedNewServices = NewServicesChoices.First(c => c.Value == source.NewServices);
+        _batch = false;
+        Environment = source.Environment;
+    }
+
+    private string _choicesOf = "";
     /// <summary>False while the constructor reads the saved choice, so reading it does not save half of it.</summary>
     private readonly bool _toolsReady;
 
@@ -142,9 +219,37 @@ public sealed partial class ImportServicesViewModel : ObservableObject
         var kubernetes = UseKubernetes && scan?.Kubernetes is null;
         var docker = UseDocker && scan?.Docker is null;
         if (kubernetes || docker)
-            _ = LoadAsync(source, SelectedNode, kubernetes, docker);
+            _ = LoadAsync(source, kubernetes, docker, SelectedNode);
         else
             ShowScan(scan);
+    }
+
+    /// <summary>The kubectl contexts of the source on screen.</summary>
+    public ObservableCollection<string> KubernetesContexts { get; } = [];
+
+    [ObservableProperty]
+    public partial string? SelectedKubernetesContext { get; set; }
+
+    public bool HasKubernetesContexts => UseKubernetes && KubernetesContexts.Count > 1;
+
+    /// <summary>The docker contexts of the source on screen.</summary>
+    public ObservableCollection<string> DockerContexts { get; } = [];
+
+    [ObservableProperty]
+    public partial string? SelectedDockerContext { get; set; }
+
+    public bool HasDockerContexts => UseDocker && DockerContexts.Count > 1;
+
+    partial void OnSelectedKubernetesContextChanged(string? value)
+    {
+        if (!_batch && value is not null && SelectedSource is { IsPaste: false } source)
+            _ = LoadAsync(source, kubernetes: true, docker: false, kubernetesContext: value);
+    }
+
+    partial void OnSelectedDockerContextChanged(string? value)
+    {
+        if (!_batch && value is not null && SelectedSource is { IsPaste: false } source)
+            _ = LoadAsync(source, kubernetes: false, docker: true, dockerContext: value);
     }
 
     public ObservableCollection<SourceOption> Sources { get; } = [];
@@ -198,13 +303,25 @@ public sealed partial class ImportServicesViewModel : ObservableObject
     public partial string Search { get; set; } = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanSelectNamespace))]
     public partial string SelectedNamespace { get; set; } = AllNamespaces;
 
-    public bool CanSelectNamespace => SelectedNamespace != AllNamespaces;
+    public IReadOnlyList<Choice<ImportFilter>> Filters { get; } =
+    [
+        new(ImportFilter.All, Strings.Import_FilterAll),
+        new(ImportFilter.NotImported, Strings.Import_FilterNotImported),
+        new(ImportFilter.Imported, Strings.Import_FilterImported),
+    ];
 
     [ObservableProperty]
-    public partial string SelectNamespaceLabel { get; set; } = Strings.Import_SelectNamespace;
+    public partial Choice<ImportFilter>? SelectedFilter { get; set; }
+
+    partial void OnSelectedFilterChanged(Choice<ImportFilter>? value) => ApplyFilter();
+
+    /// <summary>What the list shows: a header for each namespace or project, and its services unless it is folded.</summary>
+    public ObservableCollection<object> Rows { get; } = [];
+
+    /// <summary>The cluster's own services start folded: they are rarely what one came for.</summary>
+    private readonly HashSet<string> _folded = new(StringComparer.Ordinal) { FoldKey(ServiceKind.Kubernetes, "kube-system") };
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ImportLabel), nameof(HasCandidates))]
@@ -236,14 +353,35 @@ public sealed partial class ImportServicesViewModel : ObservableObject
             Sources.Add(new SourceOption(source, Stopped: true));
         Sources.Add(new SourceOption(null));
 
-        var scans = await Task.WhenAll(Sources.Where(s => s is { IsPaste: false, Stopped: false })
-            .Select(async s => (Option: s, Scan: await ScanAsync(s.Source!, null, UseKubernetes, UseDocker, previous: null))));
+        // Opened on a source: only its place is asked, with its context.
+        var startPlace = _start is null ? null : Sources.FirstOrDefault(s => s.Source?.Id == _start.Source);
+        if (_start is { Kind: ServiceKind.Kubernetes } && !UseKubernetes)
+            UseKubernetes = true;
+        if (_start is { Kind: ServiceKind.Docker } && !UseDocker)
+            UseDocker = true;
+        var scans = await Task.WhenAll(Sources.Where(s => s is { IsPaste: false, Stopped: false } && (startPlace is null || s == startPlace))
+            .Select(async s => (Option: s, Scan: await ScanAsync(s.Source!, null, UseKubernetes, UseDocker, previous: null,
+                kubernetesContext: s == startPlace && _start!.Kind == ServiceKind.Kubernetes ? _start.Context : null,
+                dockerContext: s == startPlace && _start!.Kind == ServiceKind.Docker ? _services.SourceOf(_start).DockerContext : null))));
         foreach (var (option, scan) in scans)
             _scans[option] = scan;
         IsLoading = false;
 
-        var best = scans.FirstOrDefault(s => Count(s.Scan) > 0).Option ?? Sources[0];
+        var best = startPlace ?? scans.FirstOrDefault(s => Count(s.Scan) > 0).Option ?? Sources[0];
         SelectedSource = best;
+        if (_start is not null)
+            MarkNew(_start);
+    }
+
+    /// <summary>Marks what the source has of new, for the person to confirm.</summary>
+    private void MarkNew(ServiceOrigin origin)
+    {
+        var fresh = _services.NewIn(origin, [.. _all.Where(i => ServiceImport.SameSource(i.Candidate.Origin, origin)).Select(i => i.Candidate.Service)])
+            .Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
+        if (fresh.Count == 0)
+            return;
+        Mark(_all.Where(i => ServiceImport.SameSource(i.Candidate.Origin, origin) && fresh.Contains(i.Candidate.Service.Id)), true);
+        SelectedFilter = Filters.First(f => f.Value == ImportFilter.NotImported);
     }
 
     private int Count(SourceScan scan) =>
@@ -260,7 +398,7 @@ public sealed partial class ImportServicesViewModel : ObservableObject
         var kubernetes = UseKubernetes && scan?.Kubernetes is null;
         var docker = UseDocker && scan?.Docker is null;
         if (kubernetes || docker)
-            _ = LoadAsync(value, null, kubernetes, docker);
+            _ = LoadAsync(value, kubernetes, docker);
         else
             ShowScan(scan);
     }
@@ -276,25 +414,30 @@ public sealed partial class ImportServicesViewModel : ObservableObject
         // by its DNS name only changes how the destinations are written.
         var address = _nodeNames.GetValueOrDefault(value, value);
         if (kubernetes.Node != address)
-            _ = LoadAsync(source, address, kubernetes: true, docker: false);
+            _ = LoadAsync(source, kubernetes: true, docker: false, address);
         else
             ShowScan(scan);
     }
 
     [RelayCommand]
     private Task ReloadAsync() =>
-        SelectedSource is { IsPaste: false } source ? LoadAsync(source, SelectedNode, UseKubernetes, UseDocker) : Task.CompletedTask;
+        SelectedSource is { IsPaste: false } source ? LoadAsync(source, UseKubernetes, UseDocker, SelectedNode) : Task.CompletedTask;
 
-    /// <summary>Asks the given tools of the source again; the other tool's answer, if any, stays.</summary>
-    private async Task LoadAsync(SourceOption option, string? node, bool kubernetes, bool docker)
+    /// <summary>
+    /// Asks the given tools of the source again; the other tool's answer, if any, stays. Without a
+    /// context, each tool stays on the one it was asked with last.
+    /// </summary>
+    private async Task LoadAsync(SourceOption option, bool kubernetes, bool docker, string? node = null, string? kubernetesContext = null, string? dockerContext = null)
     {
+        if (node is not null)
+            node = _nodeNames.GetValueOrDefault(node, node);
         _loading?.Cancel();
         var loading = _loading = new CancellationTokenSource();
         IsLoading = true;
         try
         {
             _scans.TryGetValue(option, out var previous);
-            var scan = await ScanAsync(option.Source!, node, kubernetes, docker, previous, loading.Token);
+            var scan = await ScanAsync(option.Source!, node, kubernetes, docker, previous, kubernetesContext, dockerContext, loading.Token);
             if (loading.IsCancellationRequested)
                 return;
             _scans[option] = scan;
@@ -320,16 +463,20 @@ public sealed partial class ImportServicesViewModel : ObservableObject
         }
     }
 
-    private async Task<SourceScan> ScanAsync(CommandSource source, string? node, bool kubernetes, bool docker, SourceScan? previous, CancellationToken cancellationToken = default)
+    private async Task<SourceScan> ScanAsync(CommandSource source, string? node, bool kubernetes, bool docker, SourceScan? previous,
+        string? kubernetesContext = null, string? dockerContext = null, CancellationToken cancellationToken = default)
     {
-        var kubernetesTask = kubernetes ? _discovery.KubernetesAsync(source, cancellationToken, node) : Task.FromResult(previous?.Kubernetes!);
-        var dockerTask = docker ? _discovery.DockerAsync(source, cancellationToken) : Task.FromResult(previous?.Docker!);
+        kubernetesContext ??= previous?.Kubernetes is { Context.Length: > 0 } asked ? asked.Context : null;
+        dockerContext ??= previous?.Docker?.Context;
+        var kubernetesTask = kubernetes ? _discovery.KubernetesAsync(source, cancellationToken, node, kubernetesContext) : Task.FromResult(previous?.Kubernetes!);
+        var dockerTask = docker ? _discovery.DockerAsync(source, cancellationToken, dockerContext) : Task.FromResult(previous?.Docker!);
         return new SourceScan(await kubernetesTask, await dockerTask);
     }
 
     private void ShowScan(SourceScan? scan)
     {
         var candidates = new List<ServiceCandidate>();
+        var origins = new List<ServiceOrigin>();
         var source = SelectedSource?.Source;
 
         KubernetesStatus = null;
@@ -354,7 +501,10 @@ public sealed partial class ImportServicesViewModel : ObservableObject
             KubernetesFailed = kubernetes.Error is not null;
             KubernetesStatus = kubernetes.Error is { } error
                 ? error
-                : string.Format(Strings.Import_KubernetesStatus, kubernetes.Context, Plural(kubernetes.Services.Count, Strings.Import_ServiceOne, Strings.Import_ServiceMany), kubernetes.Services.Count(s => s.CanImport));
+                : string.Format(Strings.Import_KubernetesStatus, kubernetes.Context, Plural(kubernetes.Services.Count, Strings.Import_ServiceOne, Strings.Import_ServiceMany),
+                    kubernetes.Services.Count(s => s.CanImport), kubernetes.Services.Count(s => s.CanForward));
+            if (kubernetes.Error is null)
+                origins.Add(new() { Kind = ServiceKind.Kubernetes, Source = source.Id, Context = kubernetes.Context });
             var services = nodeByName is not null && node is not null
                 ? DiscoveredService.UseName(kubernetes.Services, node, nodeByName)
                 : kubernetes.Services;
@@ -372,7 +522,9 @@ public sealed partial class ImportServicesViewModel : ObservableObject
             DockerFailed = docker.Error is not null;
             DockerStatus = docker.Error is { } error
                 ? error
-                : Plural(docker.Containers.Count, Strings.Import_ContainersOne, Strings.Import_ContainersMany);
+                : string.Format(Strings.Import_DockerStatus, Plural(docker.Containers.Count, Strings.Import_ContainersOne, Strings.Import_ContainersMany), docker.Containers.Count(s => s.CanImport));
+            if (docker.Error is null)
+                origins.Add(new() { Kind = ServiceKind.Docker, Source = source.Id, Context = docker.Engine });
             candidates.AddRange(docker.Containers.Select(s => new ServiceCandidate(s, new ServiceOrigin
             {
                 Kind = ServiceKind.Docker,
@@ -391,10 +543,27 @@ public sealed partial class ImportServicesViewModel : ObservableObject
             Nodes.Add(name);
         SelectedNode = nodeByName ?? shownKubernetes?.Node;
         OnPropertyChanged(nameof(HasNodes));
+        Show(KubernetesContexts, scan?.Kubernetes?.AllContexts ?? []);
+        SelectedKubernetesContext = scan?.Kubernetes?.Context;
+        Show(DockerContexts, [.. (scan?.Docker?.AllContexts ?? []).Select(c => c.Name)]);
+        SelectedDockerContext = scan?.Docker?.Context;
+        OnPropertyChanged(nameof(HasKubernetesContexts));
+        OnPropertyChanged(nameof(HasDockerContexts));
         _batch = false;
 
-        SetIngresses(shownKubernetes?.IngressHosts ?? [], shownKubernetes?.IngressTarget);
+        ShowChoicesOf(origins);
+        SetIngresses(shownKubernetes?.IngressHosts ?? []);
         SetCandidates(candidates);
+    }
+
+    /// <summary>Changes the list only when it differs, so the ComboBox keeps its choice.</summary>
+    private static void Show(ObservableCollection<string> list, IReadOnlyList<string> items)
+    {
+        if (list.SequenceEqual(items))
+            return;
+        list.Clear();
+        foreach (var item in items)
+            list.Add(item);
     }
 
     [RelayCommand]
@@ -440,50 +609,90 @@ public sealed partial class ImportServicesViewModel : ObservableObject
         SelectedNamespace = namespaces.Contains(current) ? current : AllNamespaces;
 
         OnPropertyChanged(nameof(HasCandidates));
+        HasHttpPorts = _all.Any(i => i.Candidate.Service.HttpPorts is { Count: > 0 });
         UpdatePlan();
         ApplyFilter();
     }
 
     partial void OnSearchChanged(string value) => ApplyFilter();
 
-    partial void OnSelectedNamespaceChanged(string value)
-    {
-        ApplyFilter();
-        UpdateNamespaceLabel();
-    }
-
-    private void UpdateNamespaceLabel()
-    {
-        var items = _all.Where(i => i.Namespace == SelectedNamespace && i.Direct).ToList();
-        SelectNamespaceLabel = items.Count > 0 && items.All(i => i.IsSelected) ? Strings.Import_UnselectNamespace : Strings.Import_SelectNamespace;
-    }
+    partial void OnSelectedNamespaceChanged(string value) => ApplyFilter();
 
     private void ApplyFilter()
     {
         var search = Search.Trim();
         Visible.Clear();
-        foreach (var item in _all)
+        Rows.Clear();
+        foreach (var group in _all.Where(Shows).GroupBy(i => (i.Candidate.Service.Source, i.Namespace)))
         {
-            if (SelectedNamespace != AllNamespaces && item.Namespace != SelectedNamespace)
-                continue;
-            if (search.Length > 0 && !item.Matches(search))
-                continue;
-            Visible.Add(item);
+            // A search opens every group: what it found must be seen.
+            var header = new NamespaceItemViewModel(group.Key.Source, group.Key.Namespace, [.. group], header => Mark(header.Together, !header.Together.All(i => i.IsSelected)), Fold)
+            {
+                IsOpen = search.Length > 0 || !_folded.Contains(FoldKey(group.Key.Source, group.Key.Namespace)),
+            };
+            Rows.Add(header);
+            foreach (var item in group)
+            {
+                Visible.Add(item);
+                if (header.IsOpen)
+                    Rows.Add(item);
+            }
         }
+        // The Ingress hosts close the list, under a header of their own.
+        var hosts = SelectedNamespace == AllNamespaces && SelectedFilter?.Value != ImportFilter.Imported
+            ? Ingresses.Where(i => search.Length == 0 || i.Host.Contains(search, StringComparison.OrdinalIgnoreCase)).ToList() : [];
+        if (hosts.Count > 0)
+            Rows.Add(new IngressHeaderViewModel());
+        foreach (var host in hosts)
+            Rows.Add(host);
+        UpdateHeaders();
         UpdateSummary();
+
+        bool Shows(CandidateItemViewModel item) =>
+            (SelectedNamespace == AllNamespaces || item.Namespace == SelectedNamespace)
+            && (search.Length == 0 || item.Matches(search))
+            && SelectedFilter?.Value switch
+            {
+                ImportFilter.NotImported => !item.IsUpdate,
+                ImportFilter.Imported => item.IsUpdate,
+                _ => true,
+            };
     }
 
-    /// <summary>Marks every importable service of the namespace, or clears them when all are marked.</summary>
-    [RelayCommand]
-    private void SelectNamespace()
+    private static string FoldKey(ServiceKind kind, string @namespace) => $"{kind}/{@namespace}";
+
+    private void Fold(NamespaceItemViewModel header)
     {
-        var items = _all.Where(i => i.Namespace == SelectedNamespace && i.Direct).ToList();
-        var mark = !items.All(i => i.IsSelected);
+        var key = FoldKey(header.Kind, header.Name);
+        var at = Rows.IndexOf(header) + 1;
+        header.IsOpen = !header.IsOpen;
+        if (header.IsOpen)
+        {
+            _folded.Remove(key);
+            for (var i = 0; i < header.Items.Count; i++)
+                Rows.Insert(at + i, header.Items[i]);
+        }
+        else
+        {
+            _folded.Add(key);
+            foreach (var _ in header.Items)
+                Rows.RemoveAt(at);
+        }
+    }
+
+    private void Mark(IEnumerable<CandidateItemViewModel> items, bool mark)
+    {
         _batch = true;
-        foreach (var item in items)
+        foreach (var item in items.Where(i => i.CanImport))
             item.IsSelected = mark;
         _batch = false;
         UpdatePlan();
+    }
+
+    private void UpdateHeaders()
+    {
+        foreach (var header in Rows.OfType<NamespaceItemViewModel>())
+            header.Update();
     }
 
     private void OnItemSelectionChanged()
@@ -496,14 +705,14 @@ public sealed partial class ImportServicesViewModel : ObservableObject
     private void UpdatePlan()
     {
         var selected = _all.Where(i => i.IsSelected).ToList();
-        var plan = _services.Plan([.. selected.Select(i => i.Candidate)], ChosenEnvironment);
+        var plan = _services.Plan([.. selected.Select(i => i.Candidate)], Choices);
         for (var i = 0; i < selected.Count; i++)
             selected[i].Apply(plan[i]);
         foreach (var item in _all.Where(i => !i.IsSelected && i.CanImport))
-            item.Apply(_services.Plan([item.Candidate], ChosenEnvironment)[0]);
+            item.Apply(_services.Plan([item.Candidate], Choices)[0]);
 
         SelectedCount = plan.Count(p => p.Route is not null) + Ingresses.Count(i => i.IsSelected);
-        UpdateNamespaceLabel();
+        UpdateHeaders();
         UpdateSummary();
     }
 
@@ -516,14 +725,16 @@ public sealed partial class ImportServicesViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanImport))]
     private void Import()
     {
-        Result = _services.Import([.. _all.Where(i => i.IsSelected).Select(i => i.Candidate)], ChosenEnvironment);
+        var selected = _all.Where(i => i.IsSelected).Select(i => i.Candidate).ToList();
+        KeepSources(selected);
+        Result = _services.Import(selected, Choices);
         // Ingress hosts: web routes to the controller. Host kept, since the Ingress routes by it.
         var made = new List<string>();
         foreach (var item in Ingresses.Where(i => i.IsSelected))
         {
             try
             {
-                made.Add(_routes!.Save(new RouteEntry { Domain = item.Host, Target = _ingressTarget!, PreserveHost = true, Environment = ChosenEnvironment, Notes = "Ingress: " + string.Join(", ", item.Source.Ingresses) }).Domain);
+                made.Add(_routes!.Save(new RouteEntry { Domain = item.Host, Target = item.Source.Target!, PreserveHost = true, Environment = ChosenEnvironment, Notes = "Ingress: " + string.Join(", ", item.Source.Ingresses) }).Domain);
             }
             catch (ArgumentException)
             {
@@ -532,6 +743,26 @@ public sealed partial class ImportServicesViewModel : ObservableObject
         }
         IngressRoutes = made;
         CloseRequested?.Invoke(this, true);
+    }
+
+    /// <summary>
+    /// Keeps the choices for each source something comes from. Everything on screen was seen, so
+    /// only what shows up there from now on is new. Before the import, which starts the watching.
+    /// </summary>
+    private void KeepSources(IReadOnlyList<ServiceCandidate> selected)
+    {
+        var dockerContext = SelectedDockerContext ?? "";
+        foreach (var origin in selected.Select(c => c.Origin with { Namespace = "", Name = "" }).Where(o => o.Source != PastedSource).Distinct())
+        {
+            var seen = _all.Where(i => ServiceImport.SameSource(i.Candidate.Origin, origin)).Select(i => i.Candidate.Service);
+            _services.UpdateSource(origin, s => ServiceSources.Learn(s, seen) with
+            {
+                DockerContext = origin.Kind == ServiceKind.Docker ? dockerContext : "",
+                Environment = ChosenEnvironment,
+                Names = NameForms is { Count: > 0 } forms ? forms : s.Names,
+                NewServices = SelectedNewServices?.Value ?? s.NewServices,
+            });
+        }
     }
 
     private bool CanImport() => SelectedCount > 0;
@@ -562,6 +793,57 @@ public sealed partial class ImportServicesViewModel : ObservableObject
     private static string Plural(int count, string one, string many) => count == 1 ? one : string.Format(many, count);
 }
 
+/// <summary>A namespace, or Compose project, in the import list: folds its services and marks them together.</summary>
+public sealed partial class NamespaceItemViewModel(ServiceKind kind, string name, IReadOnlyList<CandidateItemViewModel> items,
+    Action<NamespaceItemViewModel> mark, Action<NamespaceItemViewModel> fold) : ObservableObject
+{
+    public ServiceKind Kind { get; } = kind;
+    public string Name { get; } = name;
+    public string KindText => Kind == ServiceKind.Docker ? "Docker" : "Kubernetes";
+
+    /// <summary>The services of it that pass the filters.</summary>
+    public IReadOnlyList<CandidateItemViewModel> Items { get; } = items;
+
+    /// <summary>
+    /// What its checkbox marks: the services reachable as they are. Each port-forward is a kubectl
+    /// kept running, so those only go together where there is no other way in.
+    /// </summary>
+    public IReadOnlyList<CandidateItemViewModel> Together =>
+        Items.Any(i => i.Direct) ? [.. Items.Where(i => i.Direct)] : [.. Items.Where(i => i.CanImport)];
+
+    public bool CanMark => Together.Count > 0;
+
+    [ObservableProperty]
+    public partial bool IsOpen { get; set; } = true;
+
+    /// <summary>All of them, none, or null for some.</summary>
+    [ObservableProperty]
+    public partial bool? IsMarked { get; set; } = false;
+
+    /// <summary>"3 de 12".</summary>
+    [ObservableProperty]
+    public partial string Count { get; set; } = "";
+
+    [RelayCommand]
+    private void Mark()
+    {
+        mark(this);
+        // The click already changed the checkbox; show what is really marked.
+        Update();
+        OnPropertyChanged(nameof(IsMarked));
+    }
+
+    [RelayCommand]
+    private void Fold() => fold(this);
+
+    public void Update()
+    {
+        var marked = Items.Count(i => i.IsSelected);
+        IsMarked = marked == 0 ? false : Together.All(i => i.IsSelected) ? true : null;
+        Count = string.Format(Strings.Import_Summary, marked, Items.Count);
+    }
+}
+
 /// <summary>One row of the import list.</summary>
 public sealed partial class CandidateItemViewModel(ServiceCandidate candidate, Action selectionChanged) : ObservableObject
 {
@@ -576,15 +858,21 @@ public sealed partial class CandidateItemViewModel(ServiceCandidate candidate, A
     public string KindText => Service.Source == ServiceKind.Docker ? "Docker" : Service.Kind;
     public bool CanImport => Service.CanImport || Service.CanForward;
 
-    /// <summary>
-    /// Reachable without a port-forward. Strings.Import_SelectNamespace takes only these: each
-    /// port-forward is a kubectl kept running, so those are marked one by one.
-    /// </summary>
+    /// <summary>Reachable without a port-forward.</summary>
     public bool Direct => Service.CanImport;
-    public string Detail => Service.CanImport ? string.Join("   ", Service.Ports)
+    public string Detail => Service.CanImport ? string.Join("   ", Service.Ports.Select(p => p.ToString() + (LooksHttp(p.Port) ? " · http" : "")))
         : Service.CanForward ? string.Format(Strings.Import_PortForward, string.Join(", ", Service.ClusterPorts!))
         : Service.Unreachable ?? "";
-    public string NamesText => string.Join(", ", Service.Names);
+
+    private bool LooksHttp(int port) => Service.HttpPorts?.Contains(port) == true;
+
+    /// <summary>The names it gets, or already has when imported before.</summary>
+    [ObservableProperty]
+    public partial string NamesText { get; set; } = string.Join(", ", candidate.Service.Names);
+
+    /// <summary>Stopped, several replicas, a port that does not answer from here…</summary>
+    public string? Note => Service.Note;
+
     public bool NoReadyPods => CanImport && Service.Ready == false;
 
     [ObservableProperty]
@@ -609,8 +897,13 @@ public sealed partial class CandidateItemViewModel(ServiceCandidate candidate, A
     {
         Warning = CanImport ? planned.Warning : null;
         IsUpdate = planned.Replaces is not null;
+        if (planned.Route is { } route)
+            NamesText = string.Join(", ", route.Names);
     }
 }
+
+/// <summary>Above the Ingress hosts, in the import list.</summary>
+public sealed record IngressHeaderViewModel;
 
 /// <summary>One Ingress host in the import window.</summary>
 public sealed partial class IngressItemViewModel(IngressHost source, string? conflict, Action selectionChanged) : ObservableObject
@@ -618,8 +911,9 @@ public sealed partial class IngressItemViewModel(IngressHost source, string? con
     public IngressHost Source { get; } = source;
     public string Host => Source.Host;
     public bool CanImport => conflict is null;
-    public string? Warning => conflict;
-    public string Detail => Source.Ingresses.Count == 1 ? $"Ingress {Source.Ingresses[0]}" : string.Format(Strings.Import_IngressMany, Source.Ingresses.Count, Source.Ingresses[0]);
+    public string? Warning => conflict ?? (Source.Answers ? null : Strings.Import_IngressNoAnswer);
+    public string Detail => (Source.Ingresses.Count == 1 ? $"Ingress {Source.Ingresses[0]}" : string.Format(Strings.Import_IngressMany, Source.Ingresses.Count, Source.Ingresses[0]))
+        + (Source.Target is null ? "" : $"  →  {Source.Target}");
 
     [ObservableProperty]
     public partial bool IsSelected { get; set; }

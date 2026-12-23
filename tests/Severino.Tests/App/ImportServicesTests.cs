@@ -47,7 +47,7 @@ public sealed class ImportServicesTests : IDisposable
 
         Assert.Equal(["Windows", "WSL · Ubuntu", "WSL · Debian (parada; procurar inicia a distro)", "Colar saída de comando"], viewModel.Sources.Select(s => s.Label));
         Assert.Equal("WSL · Ubuntu", viewModel.SelectedSource!.Label);
-        Assert.Equal("trabalho · 4 services, 3 com acesso de fora", viewModel.KubernetesStatus);
+        Assert.Equal("trabalho · 4 services: 3 com acesso direto, 1 por port-forward", viewModel.KubernetesStatus);
         Assert.True(viewModel.DockerFailed);
         Assert.Equal(4, viewModel.Visible.Count);
     }
@@ -59,15 +59,103 @@ public sealed class ImportServicesTests : IDisposable
         viewModel.SelectedNamespace = "loja";
         Assert.Equal(3, viewModel.Visible.Count);
 
-        viewModel.SelectNamespaceCommand.Execute(null);
+        var loja = Assert.IsType<NamespaceItemViewModel>(viewModel.Rows[0]);
 
-        Assert.Equal(2, viewModel.SelectedCount); // interno has no outside access
-        Assert.Equal("Desmarcar o namespace", viewModel.SelectNamespaceLabel);
+        loja.MarkCommand.Execute(null);
+
+        Assert.Equal(2, viewModel.SelectedCount); // interno would need a port-forward
+        Assert.Equal((true, "2 de 3"), (loja.IsMarked, loja.Count));
         viewModel.ImportCommand.Execute(null);
         Assert.Equal(["api", "pedidos"], _services.Services.Select(s => s.Names[0]).Order());
         Assert.Equal("wsl:Ubuntu", _services.Services[0].Origin!.Source);
         Assert.Equal("2 serviços importados", ImportServicesViewModel.Describe(viewModel.Result!));
         Assert.Equal("2 serviços importados.", ServicesViewModel.Describe(viewModel.Result!, 0));
+    }
+
+    [Fact]
+    public async Task Namespaces_fold_and_show_what_is_marked_in_them()
+    {
+        var viewModel = await OpenAsync();
+        Assert.Equal(["cache", "loja"], viewModel.Rows.OfType<NamespaceItemViewModel>().Select(r => r.Name));
+        Assert.Equal(6, viewModel.Rows.Count);
+        var loja = viewModel.Rows.OfType<NamespaceItemViewModel>().Last();
+
+        loja.Items[0].IsSelected = true;
+        Assert.Null(loja.IsMarked);
+        loja.FoldCommand.Execute(null);
+        Assert.Equal(3, viewModel.Rows.Count);
+
+        viewModel.Search = "pedidos"; // a search shows what it found, folded or not
+        Assert.Equal(2, viewModel.Rows.Count);
+        viewModel.Search = "";
+        Assert.Equal(3, viewModel.Rows.Count);
+        viewModel.Rows.OfType<NamespaceItemViewModel>().Last().FoldCommand.Execute(null);
+        Assert.Equal(6, viewModel.Rows.Count);
+    }
+
+    [Fact]
+    public async Task Another_context_is_asked_without_touching_the_current_one()
+    {
+        var viewModel = await OpenAsync();
+        Assert.True(viewModel.HasKubernetesContexts);
+        Assert.Equal("trabalho", viewModel.SelectedKubernetesContext);
+
+        viewModel.SelectedKubernetesContext = "staging";
+        await Task.Delay(50);
+
+        var fila = Assert.Single(viewModel.Visible);
+        Assert.Equal("staging", fila.Candidate.Origin.Context);
+        Assert.Equal(["trabalho", "staging"], viewModel.KubernetesContexts);
+        // Its only way in is a port-forward, so the header marks it too.
+        ((NamespaceItemViewModel)viewModel.Rows[0]).MarkCommand.Execute(null);
+        viewModel.ImportCommand.Execute(null);
+        Assert.True(Assert.Single(_services.Services).PortForward);
+    }
+
+    [Fact]
+    public async Task The_choices_are_kept_for_the_source_and_shown_the_next_time()
+    {
+        var viewModel = await OpenAsync();
+        viewModel.Environment = "dev";
+        viewModel.ShortNames = false;
+        viewModel.FullNames = false;
+        viewModel.MarkHttp = true;
+        viewModel.SelectedNewServices = viewModel.NewServicesChoices.Single(c => c.Value == NewServices.Add);
+        var api = viewModel.Visible.Single(i => i.Name == "api");
+        Assert.Equal("api.loja", api.NamesText);
+        api.IsSelected = true;
+
+        viewModel.ImportCommand.Execute(null);
+
+        var saved = Assert.Single(_services.Services);
+        Assert.Equal(["api.loja"], saved.Names);
+        Assert.True(saved.Ports[0].Http);
+        var source = Assert.Single(_config.Current.Sources);
+        Assert.Equal(("trabalho", "dev", NewServices.Add), (source.Context, source.Environment, source.NewServices));
+        Assert.Equal(4, source.Known!.Count);
+
+        var again = await OpenAsync();
+        Assert.Equal((false, true, false, "dev"), (again.ShortNames, again.QualifiedNames, again.FullNames, again.Environment));
+        Assert.Equal(NewServices.Add, again.SelectedNewServices!.Value);
+        again.SelectedFilter = again.Filters.Single(f => f.Value == ImportFilter.Imported);
+        Assert.Equal("api", Assert.Single(again.Visible).Name);
+    }
+
+    [Fact]
+    public async Task Opened_on_a_source_it_marks_what_is_new_there()
+    {
+        var first = await OpenAsync();
+        first.Visible.Single(i => i.Name == "api").IsSelected = true;
+        first.ImportCommand.Execute(null);
+        var origin = _services.Services[0].Origin!;
+        _services.UpdateSource(origin, s => s with { Known = ["loja/api", "loja/interno", "cache/redis"] });
+
+        var viewModel = new ImportServicesViewModel(new ServiceDiscovery(new Runner()), _services, _config, start: origin);
+        await viewModel.InitializeAsync();
+
+        Assert.Equal(["pedidos"], viewModel.Visible.Where(i => i.IsSelected).Select(i => i.Name));
+        Assert.Equal(1, viewModel.SelectedCount);
+        Assert.DoesNotContain(viewModel.Visible, i => i.Name == "api");
     }
 
     [Fact]
@@ -113,6 +201,7 @@ public sealed class ImportServicesTests : IDisposable
         await viewModel.InitializeAsync();
 
         var ingress = Assert.Single(viewModel.Ingresses);
+        Assert.Same(ingress, viewModel.Rows[^1]);
         Assert.Equal("loja.exemplo.com.br", ingress.Host);
         ingress.IsSelected = true;
         Assert.Equal(1, viewModel.SelectedCount);
@@ -181,11 +270,13 @@ public sealed class ImportServicesTests : IDisposable
                 (null, "wsl.exe", "--list --running --quiet") => Ok("Ubuntu\n"),
                 (null, "wsl.exe", "--list --quiet") => Ok("Ubuntu\nDebian\n"),
                 ("Ubuntu", "kubectl", "config current-context") => Ok("trabalho\n"),
-                ("Ubuntu", "kubectl", "config view --minify -o jsonpath={.clusters[0].cluster.server}") => Ok("https://10.0.0.1:6443"),
-                ("Ubuntu", "kubectl", "get nodes -o json --request-timeout=8s") => Ok("""{"items":[{"status":{"addresses":[{"type":"InternalIP","address":"10.0.0.1"}]}}]}"""),
-                ("Ubuntu", "kubectl", "get services -A -o json --request-timeout=8s") => Ok(ServicesJson),
-                ("Ubuntu", "kubectl", "get endpointslices -A -o json --request-timeout=8s") => Ok("""{"items":[]}"""),
-                ("Ubuntu", "kubectl", "get ingress -A -o json --request-timeout=8s") => Ok("""{"items":[{"metadata":{"name":"site","namespace":"loja"},"spec":{"rules":[{"host":"loja.exemplo.com.br"}]},"status":{"loadBalancer":{"ingress":[{"ip":"10.0.0.50"}]}}}]}"""),
+                ("Ubuntu", "kubectl", "config get-contexts -o name") => Ok("trabalho\nstaging\n"),
+                ("Ubuntu", "kubectl", "--context staging get services -A -o json --request-timeout=8s") => Ok("""{"items":[{"metadata":{"name":"fila","namespace":"loja"},"spec":{"type":"ClusterIP","ports":[{"port":5672}]}}]}"""),
+                ("Ubuntu", "kubectl", "--context trabalho config view --minify -o jsonpath={.clusters[0].cluster.server}") => Ok("https://10.0.0.1:6443"),
+                ("Ubuntu", "kubectl", "--context trabalho get nodes -o json --request-timeout=8s") => Ok("""{"items":[{"status":{"addresses":[{"type":"InternalIP","address":"10.0.0.1"}]}}]}"""),
+                ("Ubuntu", "kubectl", "--context trabalho get services -A -o json --request-timeout=8s") => Ok(ServicesJson),
+                ("Ubuntu", "kubectl", "--context trabalho get endpointslices -A -o json --request-timeout=8s") => Ok("""{"items":[]}"""),
+                ("Ubuntu", "kubectl", "--context trabalho get ingress -A -o json --request-timeout=8s") => Ok("""{"items":[{"metadata":{"name":"site","namespace":"loja"},"spec":{"rules":[{"host":"loja.exemplo.com.br"}]},"status":{"loadBalancer":{"ingress":[{"ip":"10.0.0.50"}]}}}]}"""),
                 ("Ubuntu", "docker", _) => new CommandResult(1, "", "Cannot connect to the Docker daemon at unix:///var/run/docker.sock.", false),
                 _ => new CommandResult(-1, "", "not installed", false),
             });

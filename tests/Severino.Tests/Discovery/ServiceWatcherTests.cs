@@ -118,6 +118,76 @@ public sealed class ServiceWatcherTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_new_service_of_the_project_is_suggested_added_and_not_suggested_again()
+    {
+        _watcher.Start();
+        var origin = _services.Services[0].Origin!;
+        await WaitUntil(() => _events.Watching && _services.SourceOf(origin).Known is not null);
+        Assert.Empty(_refresher.NewOf(origin));
+
+        _runner.Containers = "a\nb\n";
+        _events.Fire();
+        await WaitUntil(() => _refresher.NewOf(origin) is [{ Name: "fila" }]);
+        Assert.Single(_services.Services);
+
+        Assert.Equal("fila", Assert.Single(_refresher.AddNew(origin)).Route!.Names[0]);
+        Assert.Empty(_refresher.NewOf(origin));
+        _services.Remove([_services.Services[1].Id]);
+        Assert.Empty(_refresher.NewOf(origin));
+    }
+
+    [Fact]
+    public async Task A_new_service_comes_in_on_its_own_when_the_source_says_so()
+    {
+        var told = new List<string>();
+        _watcher.Updated += (_, message) => told.Add(message);
+        var origin = _services.Services[0].Origin!;
+        _services.UpdateSource(origin, s => s with { Known = ["meuapp/worker"], NewServices = NewServices.Add, Names = [NameForm.Qualified], Environment = "dev" });
+        _runner.Containers = "a\nb\n";
+        _watcher.Start();
+
+        await WaitUntil(() => told.Count == 1);
+        Assert.Equal("Adicionados sozinhos, como definido para esta fonte: fila.meuapp.", told[0]);
+        Assert.Equal(("dev", 24800), (_services.Services[1].Environment, _services.Services[1].Ports[0].TargetPort));
+    }
+
+    [Fact]
+    public async Task A_dismissed_service_is_not_suggested_again()
+    {
+        var origin = _services.Services[0].Origin!;
+        _services.UpdateSource(origin, s => s with { Known = ["meuapp/worker"] });
+        _runner.Containers = "a\nb\n";
+        await _refresher.RefreshAsync(origin, CancellationToken.None);
+        Assert.Single(_refresher.NewOf(origin));
+
+        _refresher.DismissNew(origin);
+        await _refresher.RefreshAsync(origin, CancellationToken.None);
+
+        Assert.Empty(_refresher.NewOf(origin));
+    }
+
+    [Fact]
+    public async Task A_cluster_is_watched_by_its_context_and_only_while_it_answers()
+    {
+        var origin = new ServiceOrigin { Kind = ServiceKind.Kubernetes, Source = "wsl:Ubuntu", Context = "dev", Namespace = "loja", Name = "api" };
+        _config.Update(c => c with { Services = [new ServiceRoute { Names = ["api"], Address = "127.77.0.3", Origin = origin, PortForward = true,
+            Ports = [new ServicePort { Port = 80, TargetHost = "127.0.0.1", TargetPort = 42000 }] }] });
+        _runner.KubectlError = "error: You must be logged in to the server (Unauthorized)";
+        _watcher.Start();
+
+        await WaitUntil(() => _refresher.LastOf(origin)?.Error?.StartsWith("O cluster não aceitou a credencial", StringComparison.Ordinal) == true);
+        Assert.False(_events.Watching);
+
+        _runner.KubectlError = null;
+        await WaitUntil(() => _events.Watching && _refresher.LastOf(origin) is { Error: null });
+
+        var (program, arguments) = ProcessServiceEvents.Command(origin, "", "marca");
+        Assert.Equal("wsl.exe", program);
+        Assert.Equal("exec -a marca kubectl '--context' 'dev' 'get' 'services' '-A' '--watch-only' '-o' 'name'", arguments[^1]);
+        Assert.Equal(["--context", "servidor", "events"], ProcessServiceEvents.Command(origin with { Kind = ServiceKind.Docker, Source = "windows" }, "servidor", "marca").Arguments.Take(3));
+    }
+
+    [Fact]
     public async Task Switched_off_it_follows_nothing()
     {
         _config.Update(c => c with { Settings = c.Settings with { WatchServices = false } });
@@ -142,7 +212,7 @@ public sealed class ServiceWatcherTests : IAsyncLifetime
         public void Fire() => _onChange?.Invoke();
         public void End() => _end.TrySetResult("docker stopped");
 
-        public async Task<string?> WatchDockerAsync(CommandSource source, string marker, Action onChange, CancellationToken cancellationToken)
+        public async Task<string?> WatchAsync(ServiceOrigin origin, string dockerContext, string marker, Action onChange, CancellationToken cancellationToken)
         {
             _end = new(TaskCreationOptions.RunContinuationsAsynchronously);
             _onChange = onChange;
@@ -158,7 +228,14 @@ public sealed class ServiceWatcherTests : IAsyncLifetime
         public bool Running { get; set; } = true;
         public string? Containers { get; set; }
         public string? DockerError { get; set; }
+        public string? KubectlError { get; set; }
         public int Asked;
+
+        private static string Container(string service, int port) => $$"""
+            {"Name":"/meuapp-{{service}}-1","State":{"Status":"running"},"HostConfig":{},
+             "Config":{"Labels":{"com.docker.compose.project":"meuapp","com.docker.compose.service":"{{service}}"} },
+             "NetworkSettings":{"Ports":{"4000/tcp":[{"HostIp":"0.0.0.0","HostPort":"{{port}}"}]} } }
+            """;
 
         public Task<CommandResult> RunAsync(CommandSource source, string program, IReadOnlyList<string> arguments, CancellationToken cancellationToken)
         {
@@ -171,8 +248,11 @@ public sealed class ServiceWatcherTests : IAsyncLifetime
             {
                 ("wsl.exe", "--list --running --quiet") => new CommandResult(0, Running ? "Ubuntu\n" : "", "", false),
                 ("docker", "info --format {{.ID}}") => new CommandResult(0, "E1", "", false),
-                ("docker", "ps --format json") => new CommandResult(0, Containers ??
-                    $$"""{"ID":"a","Names":"meuapp-worker-1","Ports":"0.0.0.0:{{PublishedPort}}->4000/tcp","Labels":"com.docker.compose.project=meuapp,com.docker.compose.service=worker","State":"running"}""", "", false),
+                ("docker", "ps --all --quiet") => new CommandResult(0, Containers ?? "a\n", "", false),
+                ("docker", "inspect --type container a") => new CommandResult(0, "[" + Container("worker", PublishedPort) + "]", "", false),
+                ("docker", "inspect --type container a b") => new CommandResult(0, "[" + Container("worker", PublishedPort) + "," + Container("fila", 24800) + "]", "", false),
+                ("kubectl", "--context dev get services -A -o json --request-timeout=8s") => KubectlError is { } wrong ? new CommandResult(1, "", wrong, false)
+                    : new CommandResult(0, """{"items":[{"metadata":{"name":"api","namespace":"loja"},"spec":{"type":"ClusterIP","ports":[{"port":80}]}}]}""", "", false),
                 _ => new CommandResult(-1, "", "", false),
             });
         }

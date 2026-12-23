@@ -68,9 +68,9 @@ public sealed class ServiceImportTests : IDisposable
     [Fact]
     public void Each_environment_has_its_own_copy_with_all_the_names()
     {
-        _services.Import([Kube("loja", "pedidos", context: "producao")], "producao");
+        _services.Import([Kube("loja", "pedidos", context: "producao")], new("producao"));
 
-        var plan = _services.Import([Kube("loja", "pedidos", context: "staging")], " staging ");
+        var plan = _services.Import([Kube("loja", "pedidos", context: "staging")], new(" staging "));
 
         Assert.Empty(plan[0].DroppedNames);
         Assert.Equal(["producao", "staging"], _services.Services.Select(s => s.Environment));
@@ -146,6 +146,93 @@ public sealed class ServiceImportTests : IDisposable
         Assert.Equal("velho", Assert.Single(result.Missing).Names[0]); // "outro" is from another context
         Assert.Equal(32000, _services.Services.Single(s => s.Names[0] == "pedidos").Ports[0].TargetPort);
         Assert.Equal(4, _services.Services.Count);
+    }
+
+    [Fact]
+    public void Only_the_chosen_name_forms_come_in_and_http_ports_are_marked_when_asked()
+    {
+        var db = Kube("loja", "db") with { Service = Kube("loja", "db").Service with { HttpPorts = [80] } };
+
+        var plan = ServiceImport.Plan([db], [], [], choices: new(Names: [NameForm.Qualified], MarkHttp: true));
+
+        Assert.Equal(["db.loja"], plan[0].Route!.Names);
+        Assert.True(plan[0].Route!.Ports[0].Http);
+        Assert.False(ServiceImport.Plan([db], [], [])[0].Route!.Ports[0].Http);
+    }
+
+    [Fact]
+    public void A_stopped_container_is_told_apart_from_one_that_is_gone_and_keeps_its_ports()
+    {
+        _services.Import([Kube("loja", "pedidos"), Kube("loja", "api")]);
+        var stopped = Kube("loja", "pedidos", nodePort: 1).Service with { Stopped = true };
+
+        var result = _services.Refresh(Trabalho, [stopped]);
+
+        Assert.Equal("pedidos", Assert.Single(result.Stopped).Names[0]);
+        Assert.Equal("api", Assert.Single(result.Missing).Names[0]);
+        Assert.Equal(30080, _services.Services[0].Ports[0].TargetPort);
+    }
+
+    [Fact]
+    public void A_port_forward_the_import_chose_stays_and_follows_new_ports()
+    {
+        _services.Import([ClusterIp("loja", "pedidos")]);
+        var local = _services.Services[0].Ports[0].TargetPort;
+
+        // It has a node port now, but nobody tested it.
+        var result = _services.Refresh(Trabalho, [Kube("loja", "pedidos").Service with { ClusterPorts = [80, 9090, 9091] }]);
+
+        var route = Assert.Single(result.Updated);
+        Assert.True(route.PortForward);
+        Assert.Equal([80, 9090, 9091], route.Ports.Select(p => p.Port));
+        Assert.Equal(local, route.Ports[0].TargetPort);
+        Assert.Equal(3, route.Ports.Select(p => p.TargetPort).Distinct().Count());
+    }
+
+    private static readonly ServiceOrigin Trabalho = new() { Kind = ServiceKind.Kubernetes, Source = "wsl:Ubuntu", Context = "trabalho" };
+
+    [Fact]
+    public void New_services_are_those_never_seen_in_the_namespaces_imported_from()
+    {
+        _services.Import([Kube("loja", "pedidos")]);
+        DiscoveredService[] found = [Kube("loja", "pedidos").Service, Kube("loja", "api").Service, Kube("outro", "x").Service];
+
+        // An import from before sources existed: everything there already is taken as seen.
+        Assert.Empty(_services.NewIn(Trabalho, found));
+        _services.UpdateSource(Trabalho, s => ServiceSources.Learn(s, found));
+
+        DiscoveredService[] later = [.. found, Kube("loja", "fila").Service, Kube("outro", "y").Service,
+            Kube("loja", "parado").Service with { Stopped = true }, Kube("loja", "fora").Service with { Ports = [] }];
+        Assert.Equal(["fila"], _services.NewIn(Trabalho, later).Select(s => s.Name));
+        Assert.Empty(_services.NewIn(Trabalho with { Context = "outro" }, later));
+
+        _services.UpdateSource(Trabalho, s => s with { NewServices = NewServices.Ignore });
+        Assert.Empty(_services.NewIn(Trabalho, later));
+        Assert.Single(_config.Current.Sources);
+    }
+
+    [Fact]
+    public void A_source_never_saved_takes_the_environment_its_services_share()
+    {
+        _services.Import([Kube("loja", "pedidos")], new("staging"));
+        Assert.Equal("staging", _services.SourceOf(Trabalho).Environment);
+
+        _services.Import([Kube("loja", "api")], new("producao"));
+        Assert.Equal("", _services.SourceOf(Trabalho).Environment);
+    }
+
+    [Fact]
+    public void The_source_choices_survive_the_file()
+    {
+        _services.UpdateSource(Trabalho, s => s with { Names = [NameForm.Full], NewServices = NewServices.Add, Known = ["loja/api"], DockerContext = "x" });
+
+        var again = new ConfigService(new ConfigStore(_dir));
+        again.Load();
+
+        var source = Assert.Single(again.Current.Sources);
+        Assert.Equal((NewServices.Add, "x", "trabalho"), (source.NewServices, source.DockerContext, source.Context));
+        Assert.Equal([NameForm.Full], source.Names);
+        Assert.Equal(["loja/api"], source.Known);
     }
 
     [Fact]

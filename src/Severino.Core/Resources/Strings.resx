@@ -39,6 +39,12 @@
   <data name="Discovery_ClusterTimeout" xml:space="preserve">
     <value>The cluster did not answer in {0} s. Is the VPN connected?</value>
   </data>
+  <data name="Discovery_ClusterUnreachable" xml:space="preserve">
+    <value>Could not reach the cluster. Is it running, and the VPN connected? ({0})</value>
+  </data>
+  <data name="Discovery_ContextGone" xml:space="preserve">
+    <value>{0} in {1} does not have this context any more.</value>
+  </data>
   <data name="Discovery_DockerNotRunning" xml:space="preserve">
     <value>Docker is not running in {0}.</value>
   </data>
@@ -48,6 +54,18 @@
   <data name="Discovery_ExitCode" xml:space="preserve">
     <value>{0} ended with code {1}.</value>
   </data>
+  <data name="Discovery_Forbidden" xml:space="preserve">
+    <value>Your user has no permission to list the services of this cluster.</value>
+  </data>
+  <data name="Discovery_ForwardInstead" xml:space="preserve">
+    <value>{0} does not answer from here, so it goes by a port-forward.</value>
+  </data>
+  <data name="Discovery_NoAnswer" xml:space="preserve">
+    <value>{0} does not answer from Windows now.</value>
+  </data>
+  <data name="Discovery_NoContext" xml:space="preserve">
+    <value>kubectl has no cluster configured in {0}.</value>
+  </data>
   <data name="Discovery_NotInstalled" xml:space="preserve">
     <value>{0} is not installed in {1}.</value>
   </data>
@@ -56,6 +74,9 @@
   </data>
   <data name="Discovery_Timeout" xml:space="preserve">
     <value>{0} did not answer in {1} s.</value>
+  </data>
+  <data name="Discovery_Unauthorized" xml:space="preserve">
+    <value>The cluster did not accept the credential: it may have expired. Sign in to the cluster again.</value>
   </data>
   <data name="Dns_ExternalClash" xml:space="preserve">
     <value>{0} is in the hosts file already, outside Severino. Edit that line in the DNS tab or pick another name.</value>
@@ -83,6 +104,21 @@
   </data>
   <data name="Docker_NoPublishedPort" xml:space="preserve">
     <value>No port published on the host.</value>
+  </data>
+  <data name="Docker_PortWhenStarted" xml:space="preserve">
+    <value>Stopped: Docker only picks the port when it starts.</value>
+  </data>
+  <data name="Docker_RemoteLoopback" xml:space="preserve">
+    <value>Published only on the loopback of {0}, which cannot be reached from here.</value>
+  </data>
+  <data name="Docker_Replicas" xml:space="preserve">
+    <value>{0} replicas: the calls go to {1}.</value>
+  </data>
+  <data name="Docker_Stopped" xml:space="preserve">
+    <value>Stopped now: it answers once the container starts.</value>
+  </data>
+  <data name="Docker_Unhealthy" xml:space="preserve">
+    <value>The container is running, but its health check is failing.</value>
   </data>
   <data name="Domain_CheckFailed" xml:space="preserve">
     <value>Could not check whether this domain exists on the internet.</value>
@@ -138,6 +174,9 @@
   <data name="Port_HttpSys" xml:space="preserve">
     <value>Windows' http.sys (PID 4), almost always IIS or another service registered with it</value>
   </data>
+  <data name="Refresh_Added" xml:space="preserve">
+    <value>added: {0}</value>
+  </data>
   <data name="Refresh_ManyNewPorts" xml:space="preserve">
     <value>{0} services with new ports</value>
   </data>
@@ -150,8 +189,8 @@
   <data name="Refresh_OneNewPorts" xml:space="preserve">
     <value>1 service with new ports</value>
   </data>
-  <data name="Refresh_WrongContext" xml:space="preserve">
-    <value>kubectl in {0} is on context {1}, not {2}. Switch the context and refresh again.</value>
+  <data name="Refresh_Stopped" xml:space="preserve">
+    <value>stopped: {0}</value>
   </data>
   <data name="Route_BadPath" xml:space="preserve">
     <value>Use a path like /api or /v1/pedidos: letters, numbers, - . _ and ~.</value>
@@ -236,6 +275,9 @@
   </data>
   <data name="Update_NoDigest" xml:space="preserve">
     <value>GitHub did not give the SHA-256 of this installer, so it cannot be checked.</value>
+  </data>
+  <data name="Watcher_Added" xml:space="preserve">
+    <value>{0} added on their own, as set for this source.</value>
   </data>
   <data name="Watcher_Updated" xml:space="preserve">
     <value>{0} with new ports, updated on its own.</value>

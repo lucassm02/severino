@@ -11,12 +11,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - WSL calls go through Severino: a small agent in the chosen distros brings them to Windows, in any networking mode. Web routes work there too, apps on Windows can be reached, HTTPS, rules and passwords apply, and the calls show up in Requests, marked **WSL**. Settings › WSL shows the agent, the active names and what was left out and why. While Severino is open, WSL does not shut the distro down for being idle.
+- Importing remembers each source (Kubernetes context or Docker engine): environment, name forms and what to do with new services. New ones in the namespaces or Compose projects you import from are suggested in the Services tab, added on their own or ignored, as you choose.
+- The import window lets you pick the Kubernetes and the Docker context, without changing the current one.
+- Direct ports are tested before being offered: a Kubernetes service that does not answer from Windows goes by port-forward instead of being imported broken.
+- Docker: stopped containers, replicas as one service, containers on the host network, engines on other machines, and the `service.project` name, which tells apart the `db` of two projects.
+- Kubernetes Ingress: hosts with TLS go to the controller over HTTPS, and Traefik, HAProxy, Contour, Envoy and Kong are found too.
+- Ports that look like HTTP can go through the proxy right at import.
 - The import window has an environment field: imported services and Ingress routes go into it, and names only clash with items of the same environment or of none.
 - The Services tab shows why a source could not be asked, and which services were not found there any more.
 - A service with several ports says which of them is not answering.
 
 ### Changed
 
+- The import window groups services by namespace or project, which can be folded and ticked at once, and filters what is already imported.
+- Kubernetes changes are noticed as they happen, instead of every 30 seconds, and refreshing no longer depends on the current `kubectl` context.
+- A stopped container is told apart from one that was removed, and services not found any more can be removed together.
 - In WSL, services no longer go straight to their target through iptables rules; the agent replaces them. Building the installer now needs Go.
 - Following Docker and Kubernetes, and keeping a port-forward running, no longer start a stopped WSL distro. Severino waits for it and says so.
 - A service counts as answering only when every port of it does, not just the first.

@@ -7,6 +7,9 @@ using Severino.Core.Routes;
 
 namespace Severino.App.ViewModels;
 
+/// <summary>What to do with new services of a source, as an item of the group's menu.</summary>
+public sealed record NewServicesOption(ServiceGroupViewModel Group, NewServices Value, string Label, bool IsChosen);
+
 /// <summary>Service routes that came from the same place, with "Atualizar" for the lot.</summary>
 public sealed partial class ServiceGroupViewModel(ServiceOrigin? origin) : ObservableObject
 {
@@ -25,7 +28,44 @@ public sealed partial class ServiceGroupViewModel(ServiceOrigin? origin) : Obser
 
     /// <summary>Why the source could not be asked the last time; null when it answered.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StatusText))]
     public partial string? Problem { get; set; }
+
+    /// <summary>When the source last answered, or failed to.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StatusText))]
+    public partial DateTimeOffset? AskedAt { get; set; }
+
+    /// <summary>"Conferido às 14:32"; null before the first time, and while there is a problem to show instead.</summary>
+    public string? StatusText => Problem is null && AskedAt is { } at ? string.Format(Strings.Source_CheckedAt, at.LocalDateTime.ToString("t")) : null;
+
+    /// <summary>"3 serviços novos: fila, api, web"; null when there is nothing new.</summary>
+    [ObservableProperty]
+    public partial string? NewText { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasMissing { get; set; }
+
+    [ObservableProperty]
+    public partial IReadOnlyList<NewServicesOption> NewServicesOptions { get; set; } = [];
+
+    public void ShowNew(IReadOnlyList<DiscoveredService> services)
+    {
+        const int shown = 5;
+        var names = string.Join(", ", services.Take(shown).Select(s => s.Name)) + (services.Count > shown ? "…" : "");
+        NewText = services.Count switch
+        {
+            0 => null,
+            1 => string.Format(Strings.Source_NewOne, names),
+            var n => string.Format(Strings.Source_NewMany, n, names),
+        };
+    }
+
+    public void ShowOptions(NewServices chosen)
+    {
+        if (NewServicesOptions.FirstOrDefault(o => o.IsChosen)?.Value != chosen)
+            NewServicesOptions = [.. ImportServicesViewModel.NewServicesOptions().Select(c => new NewServicesOption(this, c.Value, c.Label, c.Value == chosen))];
+    }
 
     public bool Holds(ServiceRoute route) =>
         Origin is null ? route.Origin is null : route.Origin is { } o && ServiceImport.SameSource(o, Origin);
@@ -132,7 +172,15 @@ public sealed partial class ServiceItemViewModel : ObservableObject
 
     /// <summary>The source answered without this service: it was removed, stopped or lost its port.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AbsenceText))]
     public partial bool IsMissing { get; set; }
+
+    /// <summary>The source has its container, but it is not running.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AbsenceText))]
+    public partial bool IsStopped { get; set; }
+
+    public string? AbsenceText => IsMissing ? Strings.Services_Missing : IsStopped ? Strings.Services_ContainerStopped : null;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HealthText))]

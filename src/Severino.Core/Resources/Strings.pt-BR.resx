@@ -39,6 +39,12 @@
   <data name="Discovery_ClusterTimeout" xml:space="preserve">
     <value>O cluster não respondeu em {0} s. A VPN está conectada?</value>
   </data>
+  <data name="Discovery_ClusterUnreachable" xml:space="preserve">
+    <value>Não foi possível chegar ao cluster. Ele está rodando, e a VPN conectada? ({0})</value>
+  </data>
+  <data name="Discovery_ContextGone" xml:space="preserve">
+    <value>O {0} em {1} não tem mais este contexto.</value>
+  </data>
   <data name="Discovery_DockerNotRunning" xml:space="preserve">
     <value>O Docker não está rodando em {0}.</value>
   </data>
@@ -48,6 +54,18 @@
   <data name="Discovery_ExitCode" xml:space="preserve">
     <value>O {0} terminou com o código {1}.</value>
   </data>
+  <data name="Discovery_Forbidden" xml:space="preserve">
+    <value>Seu usuário não tem permissão para listar os services deste cluster.</value>
+  </data>
+  <data name="Discovery_ForwardInstead" xml:space="preserve">
+    <value>{0} não responde daqui, então vai por port-forward.</value>
+  </data>
+  <data name="Discovery_NoAnswer" xml:space="preserve">
+    <value>{0} não responde a partir do Windows agora.</value>
+  </data>
+  <data name="Discovery_NoContext" xml:space="preserve">
+    <value>O kubectl não tem nenhum cluster configurado em {0}.</value>
+  </data>
   <data name="Discovery_NotInstalled" xml:space="preserve">
     <value>O {0} não está instalado em {1}.</value>
   </data>
@@ -56,6 +74,9 @@
   </data>
   <data name="Discovery_Timeout" xml:space="preserve">
     <value>O {0} não respondeu em {1} s.</value>
+  </data>
+  <data name="Discovery_Unauthorized" xml:space="preserve">
+    <value>O cluster não aceitou a credencial: ela pode ter vencido. Entre no cluster de novo.</value>
   </data>
   <data name="Dns_ExternalClash" xml:space="preserve">
     <value>{0} já está no hosts, fora do Severino. Edite essa linha na aba DNS ou escolha outro nome.</value>
@@ -83,6 +104,21 @@
   </data>
   <data name="Docker_NoPublishedPort" xml:space="preserve">
     <value>Nenhuma porta publicada no host.</value>
+  </data>
+  <data name="Docker_PortWhenStarted" xml:space="preserve">
+    <value>Parado: o Docker só escolhe a porta quando ele inicia.</value>
+  </data>
+  <data name="Docker_RemoteLoopback" xml:space="preserve">
+    <value>Publicada só no loopback de {0}, que não é alcançável daqui.</value>
+  </data>
+  <data name="Docker_Replicas" xml:space="preserve">
+    <value>{0} réplicas: as chamadas vão para {1}.</value>
+  </data>
+  <data name="Docker_Stopped" xml:space="preserve">
+    <value>Parado agora: responde quando o container iniciar.</value>
+  </data>
+  <data name="Docker_Unhealthy" xml:space="preserve">
+    <value>O container está rodando, mas o healthcheck dele está falhando.</value>
   </data>
   <data name="Domain_CheckFailed" xml:space="preserve">
     <value>Não foi possível verificar se este domínio existe na internet.</value>
@@ -138,6 +174,9 @@
   <data name="Port_HttpSys" xml:space="preserve">
     <value>o http.sys do Windows (PID 4), quase sempre o IIS ou outro serviço registrado nele</value>
   </data>
+  <data name="Refresh_Added" xml:space="preserve">
+    <value>adicionados: {0}</value>
+  </data>
   <data name="Refresh_ManyNewPorts" xml:space="preserve">
     <value>{0} serviços com portas novas</value>
   </data>
@@ -150,8 +189,8 @@
   <data name="Refresh_OneNewPorts" xml:space="preserve">
     <value>1 serviço com portas novas</value>
   </data>
-  <data name="Refresh_WrongContext" xml:space="preserve">
-    <value>O kubectl em {0} está no contexto {1}, não em {2}. Troque o contexto e atualize de novo.</value>
+  <data name="Refresh_Stopped" xml:space="preserve">
+    <value>parados: {0}</value>
   </data>
   <data name="Route_BadPath" xml:space="preserve">
     <value>Use um caminho como /api ou /v1/pedidos: letras, números, - . _ e ~.</value>
@@ -236,6 +275,9 @@
   </data>
   <data name="Update_NoDigest" xml:space="preserve">
     <value>O GitHub não informou o SHA-256 deste instalador, então ele não pode ser conferido.</value>
+  </data>
+  <data name="Watcher_Added" xml:space="preserve">
+    <value>Adicionados sozinhos, como definido para esta fonte: {0}.</value>
   </data>
   <data name="Watcher_Updated" xml:space="preserve">
     <value>{0} com portas novas, atualizado sozinho.</value>

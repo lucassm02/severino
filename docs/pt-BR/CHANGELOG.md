@@ -11,12 +11,21 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 ### Adicionado
 
 - As chamadas do WSL passam pelo Severino: um agente pequeno nas distros escolhidas as traz até o Windows, em qualquer modo de rede. As rotas web também funcionam lá, dá para chamar apps do Windows, HTTPS, regras e senhas valem, e as chamadas aparecem em Requisições com o selo **WSL**. Configurações › WSL mostra o agente, os nomes ativos e o que ficou de fora, com o motivo. Com o Severino aberto, o WSL não desliga a distro por inatividade.
+- A importação lembra de cada fonte (contexto do Kubernetes ou Docker): ambiente, formas de nome e o que fazer com serviços novos. Os que surgem nos namespaces ou projetos do Compose de onde você importa são sugeridos na aba Serviços, adicionados sozinhos ou ignorados, como você escolher.
+- A janela de importar deixa escolher o contexto do Kubernetes e o do Docker, sem mudar o atual.
+- As portas diretas são testadas antes de serem oferecidas: um serviço do Kubernetes que não responde do Windows vai por port-forward, em vez de ser importado quebrado.
+- Docker: containers parados, réplicas como um serviço só, containers na rede do host, Docker em outras máquinas, e o nome `servico.projeto`, que separa o `db` de dois projetos.
+- Ingress do Kubernetes: hosts com TLS vão ao controlador por HTTPS, e Traefik, HAProxy, Contour, Envoy e Kong também são encontrados.
+- As portas que parecem HTTP podem passar pelo proxy já na importação.
 - A janela de importar tem um campo de ambiente: os serviços e as rotas de Ingress importados vão para ele, e os nomes só conflitam com itens do mesmo ambiente ou sem ambiente.
 - A aba Serviços mostra por que não deu para consultar uma origem e quais serviços não foram mais encontrados nela.
 - Um serviço com várias portas diz qual delas está sem resposta.
 
 ### Alterado
 
+- A janela de importar agrupa os serviços por namespace ou projeto, que dá para recolher e marcar de uma vez, e filtra o que já foi importado.
+- As mudanças no Kubernetes são percebidas na hora, em vez de a cada 30 segundos, e atualizar não depende mais do contexto atual do `kubectl`.
+- Um container parado aparece diferente de um removido, e dá para remover juntos os serviços não encontrados.
 - No WSL, os serviços não vão mais direto ao destino por regras de iptables; o agente as substitui. Gerar o instalador agora exige o Go.
 - Acompanhar Docker e Kubernetes, e manter um port-forward rodando, não inicia mais uma distro WSL parada. O Severino espera por ela e avisa.
 - Um serviço só conta como respondendo quando todas as portas dele respondem, não só a primeira.

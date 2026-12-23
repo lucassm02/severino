@@ -10,26 +10,31 @@ namespace Severino.Core.Discovery;
 
 public interface IServiceEvents
 {
-    /// <summary>Runs <c>docker events</c> for containers until it ends or is cancelled, calling <paramref name="onChange"/> per event.</summary>
-    Task<string?> WatchDockerAsync(CommandSource source, string marker, Action onChange, CancellationToken cancellationToken);
+    /// <summary>
+    /// Runs <c>docker events</c>, or <c>kubectl get --watch-only</c>, until it ends or is cancelled,
+    /// calling <paramref name="onChange"/> per change. Returns its last error line.
+    /// </summary>
+    /// <param name="dockerContext">The docker context of the engine; empty for the current one.</param>
+    Task<string?> WatchAsync(ServiceOrigin origin, string dockerContext, string marker, Action onChange, CancellationToken cancellationToken);
 
-    /// <summary>Stops what is left inside WSL, where killing wsl.exe may not reach docker.</summary>
+    /// <summary>Stops what is left inside WSL, where killing wsl.exe may not reach the tool.</summary>
     Task CleanupAsync(CommandSource source, string marker);
 }
 
 /// <summary>
 /// "Atualizar" on its own, while the app is open and not paused: every source with imported
-/// routes is followed, Docker through its events (a container started or stopped), Kubernetes by
-/// asking again every 30 s. Only a change worth telling raises <see cref="Updated"/>; errors and
-/// services that are gone stay in <see cref="ServiceRefresher.LastOf"/>. A stopped distro is
-/// waited for, never started.
+/// routes is followed, Docker through its events (a container started or stopped), Kubernetes
+/// through a watch on its services, and asked again every five minutes for what a watch does not
+/// tell, like a node's new address. Only a change worth telling raises <see cref="Updated"/>;
+/// errors and services that are gone stay in <see cref="ServiceRefresher.LastOf"/>. A stopped
+/// distro is waited for, never started.
 /// </summary>
 public sealed class ServiceWatcher(ConfigService config, ServiceRefresher refresher, IServiceEvents events, ILogger<ServiceWatcher> logger,
     TimeSpan? kubernetesInterval = null, TimeSpan? debounce = null, TimeSpan? distroPoll = null) : IAsyncDisposable
 {
     private static readonly TimeSpan MaxBackoff = TimeSpan.FromSeconds(30);
 
-    private readonly TimeSpan _kubernetesInterval = kubernetesInterval ?? TimeSpan.FromSeconds(30);
+    private readonly TimeSpan _kubernetesInterval = kubernetesInterval ?? TimeSpan.FromMinutes(5);
     private readonly TimeSpan _debounce = debounce ?? TimeSpan.FromSeconds(2);
     private readonly TimeSpan _distroPoll = distroPoll ?? TimeSpan.FromSeconds(10);
     private readonly Lock _gate = new();
@@ -91,7 +96,7 @@ public sealed class ServiceWatcher(ConfigService config, ServiceRefresher refres
             {
                 var stop = new CancellationTokenSource();
                 var token = stop.Token;
-                var loop = Task.Run(() => origin.Kind == ServiceKind.Docker ? DockerLoopAsync(origin, token) : KubernetesLoopAsync(origin, token));
+                var loop = Task.Run(() => FollowAsync(origin, token));
                 _watching[key] = (origin, stop, loop);
             }
         }
@@ -112,22 +117,7 @@ public sealed class ServiceWatcher(ConfigService config, ServiceRefresher refres
         return false;
     }
 
-    private async Task KubernetesLoopAsync(ServiceOrigin origin, CancellationToken stop)
-    {
-        try
-        {
-            while (true)
-            {
-                await RefreshAsync(origin, stop);
-                await Task.Delay(_kubernetesInterval, stop);
-            }
-        }
-        catch (OperationCanceledException)
-        {
-        }
-    }
-
-    private async Task DockerLoopAsync(ServiceOrigin origin, CancellationToken stop)
+    private async Task FollowAsync(ServiceOrigin origin, CancellationToken stop)
     {
         var source = CommandSource.FromId(origin.Source);
         var changed = new SemaphoreSlim(0);
@@ -149,12 +139,23 @@ public sealed class ServiceWatcher(ConfigService config, ServiceRefresher refres
                     await CleanupAsync(origin);
                     cleaned = true;
                 }
-                // No event tells what changed before the events were on: at the start, and while
-                // docker or the distro was down.
-                changed.Release();
                 var started = Stopwatch.StartNew();
-                var error = await events.WatchDockerAsync(source, Marker(origin), () => changed.Release(), stop);
-                logger.LogDebug("docker events in {Source} ended: {Error}", source, error);
+                // kubectl insists for over a minute on a cluster that does not answer; asking first
+                // tells within seconds, and notices sooner when it is back.
+                var answers = true;
+                if (origin.Kind == ServiceKind.Kubernetes)
+                {
+                    await RefreshAsync(origin, stop);
+                    answers = refresher.LastOf(origin)?.Error is null;
+                }
+                if (answers)
+                {
+                    // No event tells what changed before the events were on: at the start, and while
+                    // the tool or the distro was down.
+                    changed.Release();
+                    var error = await events.WatchAsync(origin, refresher.DockerContextOf(origin), Marker(origin), () => changed.Release(), stop);
+                    logger.LogDebug("Watching {Kind} in {Source} ended: {Error}", origin.Kind, source, error);
+                }
                 backoff = started.Elapsed > MaxBackoff ? TimeSpan.FromSeconds(1) : backoff;
                 await Task.Delay(backoff, stop);
                 backoff = TimeSpan.FromTicks(Math.Min(backoff.Ticks * 2, MaxBackoff.Ticks));
@@ -173,7 +174,7 @@ public sealed class ServiceWatcher(ConfigService config, ServiceRefresher refres
         {
             while (true)
             {
-                await changed.WaitAsync(stop);
+                await changed.WaitAsync(origin.Kind == ServiceKind.Kubernetes ? _kubernetesInterval : Timeout.InfiniteTimeSpan, stop);
                 await Task.Delay(_debounce, stop);
                 while (changed.CurrentCount > 0)
                     await changed.WaitAsync(stop);
@@ -191,19 +192,21 @@ public sealed class ServiceWatcher(ConfigService config, ServiceRefresher refres
         {
             if (!await IsReadyAsync(origin, stop))
                 return;
-            // Errors and services that are gone stay in the refresher, for the list to show.
+            // Errors and services that are gone or new stay in the refresher, for the list to show.
             var outcome = await refresher.RefreshAsync(origin, stop);
             if (outcome.Result is { Updated.Count: > 0 } result)
-            {
-                var names = string.Join(", ", result.Updated.Select(r => r.Names[0]));
-                Updated?.Invoke(this, string.Format(Strings.Watcher_Updated, names));
-            }
+                Tell(Strings.Watcher_Updated, result.Updated);
+            if (outcome.AddedServices.Count > 0)
+                Tell(Strings.Watcher_Added, outcome.AddedServices);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogWarning(ex, "Watching {Source}", origin.Source);
         }
     }
+
+    private void Tell(string message, IReadOnlyList<ServiceRoute> routes) =>
+        Updated?.Invoke(this, string.Format(message, string.Join(", ", routes.Select(r => r.Names[0]))));
 
     /// <summary>The same on every run (unlike string.GetHashCode), so a leftover of the last one can be found.</summary>
     internal static string Marker(ServiceOrigin origin) =>
@@ -228,8 +231,7 @@ public sealed class ServiceWatcher(ConfigService config, ServiceRefresher refres
         await watching.Stop.CancelAsync();
         await watching.Loop.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         watching.Stop.Dispose();
-        if (watching.Origin.Kind == ServiceKind.Docker)
-            await CleanupAsync(watching.Origin);
+        await CleanupAsync(watching.Origin);
     }
 
     private Task StopAllAsync()
@@ -244,13 +246,26 @@ public sealed class ServiceWatcher(ConfigService config, ServiceRefresher refres
     }
 }
 
-/// <summary><c>docker events</c> as a process, on Windows or inside a WSL distro under a name of its own.</summary>
+/// <summary><c>docker events</c> or <c>kubectl get --watch-only</c> as a process, on Windows or inside a WSL distro under a name of its own.</summary>
 public sealed class ProcessServiceEvents : IServiceEvents
 {
-    public async Task<string?> WatchDockerAsync(CommandSource source, string marker, Action onChange, CancellationToken cancellationToken)
+    /// <summary>The program and arguments; each line it prints is one change.</summary>
+    public static (string Program, IReadOnlyList<string> Arguments) Command(ServiceOrigin origin, string dockerContext, string marker)
     {
-        IReadOnlyList<string> docker = ["events", "--filter", "type=container", "--filter", "event=start", "--filter", "event=die", "--format", "{{.ID}}"];
-        var start = new ProcessStartInfo(source.IsWsl ? "wsl.exe" : "docker")
+        var program = origin.Kind == ServiceKind.Docker ? "docker" : "kubectl";
+        IReadOnlyList<string> arguments = origin.Kind == ServiceKind.Docker
+            ? [.. dockerContext.Length > 0 ? new[] { "--context", dockerContext } : [], "events", "--filter", "type=container",
+                "--filter", "event=start", "--filter", "event=die", "--filter", "event=destroy", "--format", "{{.ID}}"]
+            : ["--context", origin.Context, "get", "services", "-A", "--watch-only", "-o", "name"];
+        return CommandSource.FromId(origin.Source).Distro is { } distro
+            ? ("wsl.exe", ["-d", distro, "--exec", "bash", "-lc", $"exec -a {marker} {program} " + string.Join(' ', arguments.Select(CommandRunner.ShellQuote))])
+            : (program, arguments);
+    }
+
+    public async Task<string?> WatchAsync(ServiceOrigin origin, string dockerContext, string marker, Action onChange, CancellationToken cancellationToken)
+    {
+        var (program, arguments) = Command(origin, dockerContext, marker);
+        var start = new ProcessStartInfo(program)
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
@@ -260,9 +275,6 @@ public sealed class ProcessServiceEvents : IServiceEvents
             StandardErrorEncoding = Encoding.UTF8,
         };
         start.Environment["WSL_UTF8"] = "1";
-        IReadOnlyList<string> arguments = source.Distro is { } distro
-            ? ["-d", distro, "--exec", "bash", "-lc", $"exec -a {marker} docker " + string.Join(' ', docker.Select(CommandRunner.ShellQuote))]
-            : docker;
         foreach (var argument in arguments)
             start.ArgumentList.Add(argument);
 
@@ -277,7 +289,7 @@ public sealed class ProcessServiceEvents : IServiceEvents
         }
         catch (System.ComponentModel.Win32Exception)
         {
-            return string.Format(Strings.Discovery_NotInstalled, "docker", source);
+            return string.Format(Strings.Discovery_NotInstalled, origin.Kind == ServiceKind.Docker ? "docker" : "kubectl", CommandSource.FromId(origin.Source));
         }
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();

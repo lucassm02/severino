@@ -18,7 +18,15 @@ public sealed record PlannedService(ServiceCandidate Candidate, ServiceRoute? Ro
         : string.Format(Strings.Import_NamesDropped, string.Join(", ", DroppedNames)));
 }
 
-public sealed record RefreshResult(IReadOnlyList<ServiceRoute> Updated, IReadOnlyList<ServiceRoute> Missing);
+/// <param name="Missing">Routes whose service is gone, or cannot be reached any more.</param>
+/// <param name="Stopped">Routes whose container is there, but not running.</param>
+public sealed record RefreshResult(IReadOnlyList<ServiceRoute> Updated, IReadOnlyList<ServiceRoute> Missing, IReadOnlyList<ServiceRoute> Stopped);
+
+/// <summary>How new services come in.</summary>
+/// <param name="Environment">Where they go; empty for always on.</param>
+/// <param name="Names">Which forms of their names they get; null for all.</param>
+/// <param name="MarkHttp">Marks the ports that look like HTTP, which then go through the proxy.</param>
+public sealed record ImportChoices(string Environment = "", IReadOnlyList<NameForm>? Names = null, bool MarkHttp = false);
 
 /// <summary>Turns discovered services into service routes, without clashing with what exists.</summary>
 public static class ServiceImport
@@ -37,11 +45,13 @@ public static class ServiceImport
     /// nobody has yet, so two namespaces with a <c>redis</c> each still both import: the second
     /// keeps <c>redis.ns</c> and the longer names. Names of DNS entries and of hosts lines outside
     /// Severino (<paramref name="otherNames"/>) are taken too. New services go into
-    /// <paramref name="environment"/>, and only names of that environment, or of none, are taken.
+    /// the environment of <paramref name="choices"/>, and only names of that one, or of none, are taken.
     /// </summary>
     public static IReadOnlyList<PlannedService> Plan(IReadOnlyList<ServiceCandidate> candidates, IReadOnlyList<ServiceRoute> services, IReadOnlyList<RouteEntry> webRoutes,
-        IEnumerable<string>? otherNames = null, string environment = "")
+        IEnumerable<string>? otherNames = null, ImportChoices? choices = null)
     {
+        choices ??= new();
+        var environment = choices.Environment;
         var taken = services.Where(s => Environments.Clash(s.Environment, environment)).SelectMany(s => s.Names)
             .Concat(webRoutes.Where(r => Environments.Clash(r.Environment, environment)).Select(r => RouteRules.Normalize(r.Domain)).OfType<string>())
             .Concat(otherNames ?? [])
@@ -68,8 +78,9 @@ public static class ServiceImport
                 continue;
             }
 
-            var names = service.Names.Where(n => !taken.Contains(n)).ToList();
-            var dropped = service.Names.Where(taken.Contains).ToList();
+            var wanted = choices.Names is { } forms ? service.NamesIn(forms) : service.Names;
+            var names = wanted.Where(n => !taken.Contains(n)).ToList();
+            var dropped = wanted.Where(taken.Contains).ToList();
             if (names.Count == 0)
             {
                 plan.Add(new(candidate, null, null, dropped, Strings.Import_AllNamesTaken));
@@ -80,7 +91,7 @@ public static class ServiceImport
             {
                 Names = names,
                 Address = ServiceRules.NextAddress(addresses),
-                Ports = service.CanImport ? service.Ports : ForwardPorts(service, addresses),
+                Ports = MarkHttp(service.CanImport ? service.Ports : ForwardPorts(service, addresses, []), choices.MarkHttp ? service.HttpPorts : null),
                 Origin = candidate.Origin,
                 PortForward = !service.CanImport,
                 Environment = environment.Trim(),
@@ -92,10 +103,19 @@ public static class ServiceImport
         return plan;
     }
 
-    /// <summary>ClusterIP only: each port goes through a kubectl port-forward on a local port of its own.</summary>
-    private static IReadOnlyList<ServicePort> ForwardPorts(DiscoveredService service, IEnumerable<ServiceRoute> all) =>
-        [.. service.ClusterPorts!.Zip(ServiceRules.NextForwardPorts(all, service.ClusterPorts!.Count),
-            (port, local) => new ServicePort { Port = port, TargetHost = "127.0.0.1", TargetPort = local })];
+    private static IReadOnlyList<ServicePort> MarkHttp(IReadOnlyList<ServicePort> ports, IReadOnlyList<int>? http) =>
+        http is null ? ports : [.. ports.Select(p => http.Contains(p.Port) ? p with { Http = true } : p)];
+
+    /// <summary>
+    /// Each port goes through a kubectl port-forward on a local port of its own. Those already in
+    /// <paramref name="forwarded"/> keep theirs.
+    /// </summary>
+    private static IReadOnlyList<ServicePort> ForwardPorts(DiscoveredService service, IEnumerable<ServiceRoute> all, IReadOnlyList<ServicePort> forwarded)
+    {
+        var free = new Queue<int>(ServiceRules.NextForwardPorts(all, service.ClusterPorts!.Count));
+        return [.. service.ClusterPorts.Select(port => forwarded.FirstOrDefault(p => p.Port == port)
+            ?? new ServicePort { Port = port, TargetHost = "127.0.0.1", TargetPort = free.Dequeue() })];
+    }
 
     /// <summary>
     /// <paramref name="existing"/> with the ports that reach the service as it is now: straight to
@@ -104,31 +124,38 @@ public static class ServiceImport
     /// </summary>
     private static ServiceRoute Reach(ServiceRoute existing, DiscoveredService service, IEnumerable<ServiceRoute> all) =>
         service.CanImport ? existing with { Ports = ServiceHttp.KeepHttp(service.Ports, existing.Ports), PortForward = false }
-        : existing.PortForward ? existing
-        : existing with { Ports = ServiceHttp.KeepHttp(ForwardPorts(service, all), existing.Ports), PortForward = true };
+        : existing with { Ports = ServiceHttp.KeepHttp(ForwardPorts(service, all, existing.PortForward ? existing.Ports : []), existing.Ports), PortForward = true };
 
     /// <summary>
     /// New ports for the routes that came from <paramref name="source"/>, matched by namespace and
-    /// name. Names stay as the person left them. Routes whose service is gone are reported, not removed.
+    /// name. Names stay as the person left them. Routes whose service is gone or stopped are
+    /// reported, not removed. One by a port-forward stays so, even with a node port to go to: the
+    /// import tested that port, and this does not.
     /// </summary>
     public static RefreshResult Refresh(IReadOnlyList<ServiceRoute> services, ServiceOrigin source, IReadOnlyList<DiscoveredService> found)
     {
         var updated = new List<ServiceRoute>();
         var missing = new List<ServiceRoute>();
+        var stopped = new List<ServiceRoute>();
         var all = services.ToList();
         foreach (var route in services.Where(s => s.Origin is { } o && SameSource(o, source)))
         {
-            var match = found.FirstOrDefault(f => f.Namespace == route.Origin!.Namespace && f.Name == route.Origin.Name && (f.CanImport || f.CanForward));
-            if (match is null)
+            var match = found.FirstOrDefault(f => f.Namespace == route.Origin!.Namespace && f.Name == route.Origin.Name);
+            if (match is { Stopped: true })
+                stopped.Add(route);
+            else if (match is null || !match.CanImport && !match.CanForward)
                 missing.Add(route);
-            else if (route.PortForward)
-                continue; // its targets are local ports of the port-forward, which stay
-            else if (Reach(route, match, all) is var moved && (moved.PortForward || !moved.Ports.SequenceEqual(route.Ports)))
+            else if (Reach(route, route.PortForward ? Forwarded(match) : match, all) is var moved
+                && (moved.PortForward != route.PortForward || !moved.Ports.SequenceEqual(route.Ports)))
             {
                 updated.Add(moved);
                 all.Add(moved);
             }
         }
-        return new(updated, missing);
+        return new(updated, missing, stopped);
     }
+
+    /// <summary>The service as a port-forward sees it, whatever other way there is to reach it.</summary>
+    private static DiscoveredService Forwarded(DiscoveredService service) =>
+        service.ClusterPorts is { Count: > 0 } ? service with { Ports = [] } : service;
 }

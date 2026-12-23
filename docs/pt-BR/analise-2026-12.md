@@ -178,7 +178,7 @@ O `kubectl` continua sendo o caminho de acesso: a credencial já funciona nele, 
 
 A etapa 1 vem antes porque o agente e as fontes dependem dela: os dois precisam saber se a distro está de pé e mostrar erro em vez de escondê-lo.
 
-**Andamento em 2026-12-23:** etapas 1 e 2 implementadas. O desenho final do agente está no [spec da Fase 12](specs/fase-12-agente-wsl.md); ele difere deste texto num ponto, a regra local de `iptables`, que precisou ficar.
+**Andamento em 2026-12-23:** etapas 1 e 2 implementadas. O desenho final do agente está no [spec da Fase 12](specs/fase-12-agente-wsl.md); ele difere deste texto num ponto, a regra local de `iptables`, que precisou ficar. As etapas 3 e 4 também estão implementadas, com o desenho no [spec da Fase 13](specs/fase-13-fontes.md).
 
 ## Decisões que faltam
 

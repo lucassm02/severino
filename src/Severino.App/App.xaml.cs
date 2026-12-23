@@ -249,7 +249,7 @@ public partial class App : Application
         services.AddSingleton<RouteService>();
         services.AddSingleton<ServiceRouteService>();
         services.AddSingleton<ICommandRunner>(_ => new CommandRunner());
-        services.AddSingleton<ServiceDiscovery>();
+        services.AddSingleton(sp => new ServiceDiscovery(sp.GetRequiredService<ICommandRunner>(), ServiceDiscovery.OpensAsync));
         services.AddSingleton(_ => new ExternalHosts());
         services.AddSingleton<DnsSync>();
         services.AddSingleton<DnsService>();

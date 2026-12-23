@@ -13,7 +13,7 @@
 ## O que ele faz
 
 - **Rotas**, para abrir no navegador: `meuapp.sev → localhost:3000`, com HTTPS de uma autoridade certificadora local que só assina os seus domínios. Também por caminho (`meuapp.sev/api`), por curinga (`*.meuapp.sev`), em grupos que ligam e desligam juntos, e para uma pasta que o próprio Severino serve. Por rota: CORS, cabeçalhos, atraso ou falha de propósito.
-- **Serviços**, para bancos, filas e o resto: `postgres.database:5432` chega ao cluster em qualquer protocolo. Importa do Kubernetes (NodePort, port-forward gerenciado, Ingress) e do Docker, no Windows ou no WSL, e corrige as portas sozinho quando elas mudam.
+- **Serviços**, para bancos, filas e o resto: `postgres.database:5432` chega ao cluster em qualquer protocolo. Importa do Kubernetes (NodePort, port-forward gerenciado, Ingress) e do Docker, no Windows ou no WSL, corrige as portas sozinho quando elas mudam e sugere os serviços que surgem depois.
 - **DNS**, para outras máquinas: `banco.interno → 10.0.0.8`, valendo com o app fechado. Mostra também as linhas do hosts que outros programas escreveram, sem mexer nelas a não ser que você peça.
 - **Ambientes**: o mesmo nome, como `sql.banco`, em produção, staging e o que mais houver, trocado pela barra de status ou pela bandeja.
 - **Arquivo do projeto**: um `severino.json` no repositório traz as rotas, serviços e entradas DNS do projeto, depois de uma prévia.
