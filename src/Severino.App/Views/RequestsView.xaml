@@ -72,13 +72,13 @@
     <Grid Margin="0,20,0,0">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
         <Grid Grid.Row="0" Margin="0,0,0,12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
@@ -113,17 +113,8 @@
                 ToolTip="{x:Static res:Strings.Requests_CapturingTip}"
                 Command="{Binding ToggleCaptureCommand}"
                 Visibility="{Binding CaptureBodies, Converter={StaticResource TrueToVisible}}" />
-            <ComboBox
-                Grid.Column="3"
-                MinWidth="200"
-                Margin="0,0,8,0"
-                VerticalAlignment="Center"
-                ItemsSource="{Binding Domains}"
-                SelectedItem="{Binding SelectedDomain}"
-                DisplayMemberPath="Label"
-                AutomationProperties.Name="{x:Static res:Strings.Requests_FilterName}" />
             <ui:Button
-                Grid.Column="4"
+                Grid.Column="3"
                 Margin="0,0,8,0"
                 VerticalAlignment="Center"
                 Content="{Binding PauseLabel}"
@@ -140,13 +131,14 @@
                 </ui:Button.Style>
             </ui:Button>
             <ui:Button
-                Grid.Column="5"
+                Grid.Column="4"
                 VerticalAlignment="Center"
                 Icon="{ui:SymbolIcon Delete24}"
                 Content="{x:Static res:Strings.Requests_Clear}"
+                ToolTip="{x:Static res:Strings.Requests_ClearTip}"
                 Command="{Binding ClearCommand}" />
             <ui:Button
-                Grid.Column="6"
+                Grid.Column="5"
                 Margin="8,0,0,0"
                 VerticalAlignment="Center"
                 Appearance="Transparent"
@@ -170,7 +162,51 @@
             </ui:Button>
         </Grid>
 
-        <Grid Grid.Row="1">
+        <Grid Grid.Row="1" Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <ui:TextBox
+                VerticalAlignment="Center"
+                PlaceholderText="{x:Static res:Strings.Requests_SearchPlaceholder}"
+                Icon="{ui:SymbolIcon Search24}"
+                AutomationProperties.Name="{x:Static res:Strings.Requests_SearchName}"
+                Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=150}" />
+            <ComboBox
+                Grid.Column="1"
+                Width="200"
+                Margin="8,0,0,0"
+                VerticalAlignment="Center"
+                ItemsSource="{Binding Domains}"
+                SelectedItem="{Binding SelectedDomain}"
+                DisplayMemberPath="Label"
+                AutomationProperties.Name="{x:Static res:Strings.Requests_FilterName}" />
+            <ComboBox
+                Grid.Column="2"
+                Width="160"
+                Margin="8,0,0,0"
+                VerticalAlignment="Center"
+                ItemsSource="{Binding Statuses}"
+                SelectedItem="{Binding SelectedStatus}"
+                DisplayMemberPath="Label"
+                AutomationProperties.Name="{x:Static res:Strings.Requests_StatusFilter}" />
+            <ui:Button
+                Grid.Column="3"
+                Margin="8,0,0,0"
+                Padding="8"
+                VerticalAlignment="Center"
+                Appearance="Transparent"
+                Icon="{ui:SymbolIcon FilterDismiss24}"
+                ToolTip="{x:Static res:Strings.Requests_ClearFilters}"
+                AutomationProperties.Name="{x:Static res:Strings.Requests_ClearFilters}"
+                Command="{Binding ClearFiltersCommand}"
+                Visibility="{Binding HasFilters, Converter={StaticResource TrueToVisible}}" />
+        </Grid>
+
+        <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -237,7 +273,7 @@
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate DataType="{x:Type vm:RequestItemViewModel}">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <TextBlock Style="{StaticResource StatusText}" Text="{Binding StatusText, Mode=OneTime}" />
+                                    <TextBlock Style="{StaticResource StatusText}" Text="{Binding StatusText}" />
                                     <Border
                                         Margin="8,0,0,0"
                                         Padding="5,0,5,1"
@@ -391,7 +427,7 @@
                                         TextWrapping="Wrap"
                                         Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                         Text="{x:Static res:Strings.Requests_TcpDetails}"
-                                        Visibility="{Binding IsHttp, Converter={StaticResource FalseToVisible}}" />
+                                        Visibility="{Binding IsTcp, Converter={StaticResource TrueToVisible}}" />
                                 </StackPanel>
                             </ScrollViewer>
                         </TabItem>

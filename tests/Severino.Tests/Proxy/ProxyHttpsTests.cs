@@ -141,6 +141,77 @@ public sealed class ProxyHttpsTests : IAsyncLifetime
         await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync(Https(domain)));
     }
 
+    private async Task<RequestEntry> FailedTlsAsync()
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (_log.Since(-1).Count == 0 && DateTime.UtcNow < deadline)
+            await Task.Delay(20);
+        var entry = Assert.Single(_log.Since(-1));
+        Assert.Equal(RequestEntry.FailedTls, entry.Scheme);
+        return entry;
+    }
+
+    [Theory]
+    [InlineData("plain.sev", "desligado na rota plain.sev")]
+    [InlineData("nothere.sev", "Nenhuma rota ou serviço ativo tem o nome nothere.sev")]
+    [InlineData("fora.exemplo", "não cobre esse nome")]
+    public async Task A_failed_handshake_is_logged_with_the_reason(string domain, string reason)
+    {
+        _proxy.UpdateRoutes([Route("plain.sev", https: false), Route("fora.exemplo", https: true)]);
+        using var client = new HttpClient(Handler());
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync(Https(domain)));
+
+        var entry = await FailedTlsAsync();
+        Assert.Equal(domain, entry.Host);
+        Assert.Contains(reason, entry.Details!.Problem);
+    }
+
+    [Fact]
+    public async Task A_client_that_refuses_the_certificate_in_the_handshake_is_logged()
+    {
+        using var client = new HttpClient(new SocketsHttpHandler
+        {
+            ConnectCallback = async (context, ct) =>
+            {
+                var socket = new Socket(SocketType.Stream, ProtocolType.Tcp);
+                await socket.ConnectAsync(IPAddress.Loopback, context.DnsEndPoint.Port, ct);
+                return new OneWriteStream(socket);
+            },
+        });
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync(Https("meuapp.sev", "/echo")));
+
+        Assert.Contains("não aceitou o certificado", (await FailedTlsAsync()).Details!.Problem);
+    }
+
+    /// <summary>
+    /// Leaves after seeing the certificate, like browsers and OpenSSL when they do not trust it.
+    /// .NET's own client only checks it once the handshake is over, too late for the server to know.
+    /// </summary>
+    private sealed class OneWriteStream(Socket socket) : NetworkStream(socket, ownsSocket: true)
+    {
+        private bool _wrote;
+
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (_wrote)
+                throw new IOException("Refused.");
+            _wrote = true;
+            return base.WriteAsync(buffer, cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task A_good_handshake_leaves_only_the_request()
+    {
+        using (var client = new HttpClient(Handler()))
+            await client.GetStringAsync(Https("meuapp.sev", "/echo"));
+        await Task.Delay(200);
+
+        Assert.Equal("https", Assert.Single(_log.Since(-1)).Scheme);
+    }
+
     [Fact]
     public async Task Http_redirects_with_307_keeping_path_and_query()
     {

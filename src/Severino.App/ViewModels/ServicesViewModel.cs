@@ -163,6 +163,9 @@ public sealed partial class ServicesViewModel : ListPageViewModel
     private void ShowDns(string name) => _navigation.Show(AppTab.Dns, name);
 
     [RelayCommand]
+    private void ShowRequests(ServiceItemViewModel item) => _navigation.Show(AppTab.Requests, item.Name);
+
+    [RelayCommand]
     private void RemoveService(ServiceItemViewModel item) => RemoveServices([item.Id], string.Format(Strings.Common_Removed, item.Name));
 
     [RelayCommand]

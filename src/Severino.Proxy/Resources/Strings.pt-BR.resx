@@ -54,6 +54,15 @@
   <data name="Error_NotFoundTitle" xml:space="preserve">
     <value>Rota não encontrada</value>
   </data>
+  <data name="Error_NotHttpLead" xml:space="preserve">
+    <value>{0} → {1} aceitou a conexão, mas não respondeu em HTTP.</value>
+  </data>
+  <data name="Error_NotHttpText" xml:space="preserve">
+    <value>Se é um banco ou uma fila, cadastre como serviço em vez de rota. Se só fala HTTPS, use https:// no destino. Se é um app web, ele pode ter caído ao responder: veja o log dele.</value>
+  </data>
+  <data name="Error_NotHttpTitle" xml:space="preserve">
+    <value>O destino não respondeu em HTTP</value>
+  </data>
   <data name="Error_Tagline" xml:space="preserve">
     <value>o porteiro dos seus domínios de desenvolvimento</value>
   </data>
@@ -65,6 +74,9 @@
   </data>
   <data name="Error_TimeoutTitle" xml:space="preserve">
     <value>Destino demorou demais</value>
+  </data>
+  <data name="Forwarder_AnswersWithoutSeverino" xml:space="preserve">
+    <value>O nome ainda pode responder, mas direto desse programa: sem o HTTPS, as regras e as requisições do Severino. Para passar pelo Severino, use outra porta no serviço.</value>
   </data>
   <data name="Forwarder_PortFailed" xml:space="preserve">
     <value>A porta {0} não abriu em {1}: {2}</value>
@@ -104,6 +116,15 @@
   </data>
   <data name="Error_FileNotFoundText" xml:space="preserve">
     <value>Para um app de página única, ligue “Mandar caminhos desconhecidos para o index.html” na rota de {0}.</value>
+  </data>
+  <data name="Error_TlsLead" xml:space="preserve">
+    <value>{0} → {1} está no ar, mas o HTTPS dele não passou.</value>
+  </data>
+  <data name="Error_TlsText" xml:space="preserve">
+    <value>Se o certificado dele é de desenvolvimento, ligue “Ignorar certificado inválido do destino”, em Avançado, na rota. Se o destino não fala HTTPS, use http:// nele.</value>
+  </data>
+  <data name="Error_TlsTitle" xml:space="preserve">
+    <value>O HTTPS do destino falhou</value>
   </data>
   <data name="Access_LoginTitle" xml:space="preserve">
     <value>Entrar</value>
@@ -146,5 +167,29 @@
   </data>
   <data name="Access_HeaderText" xml:space="preserve">
     <value>Mande o cabeçalho com a chave da rota, como pediria um gateway de API.</value>
+  </data>
+  <data name="Request_ClientLeft" xml:space="preserve">
+    <value>Quem chamou fechou a conexão antes da resposta.</value>
+  </data>
+  <data name="Tls_NoName" xml:space="preserve">
+    <value>A chamada veio sem nome, como https://127.0.0.1: o Severino só tem certificado para os nomes das rotas.</value>
+  </data>
+  <data name="Tls_NoRoute" xml:space="preserve">
+    <value>Nenhuma rota ou serviço ativo tem o nome {0}.</value>
+  </data>
+  <data name="Tls_NotCovered" xml:space="preserve">
+    <value>Não há certificado para {0}: a CA local não cobre esse nome. Reemita em Configurações › HTTPS.</value>
+  </data>
+  <data name="Tls_Refused" xml:space="preserve">
+    <value>Quem chamou não aceitou o certificado ou desistiu no meio. Navegadores usam as CAs do Windows; outras ferramentas podem precisar que a CA do Severino seja adicionada nelas.</value>
+  </data>
+  <data name="Tls_RouteOff" xml:space="preserve">
+    <value>O HTTPS está desligado na rota {0}. Ligue na rota ou abra com http://.</value>
+  </data>
+  <data name="Tls_ServiceNoHttp" xml:space="preserve">
+    <value>Nenhuma porta do serviço {0} está marcada como HTTP, então o Severino não tem HTTPS para ele.</value>
+  </data>
+  <data name="Tls_ServiceOff" xml:space="preserve">
+    <value>O HTTPS está desligado no serviço {0}. Ligue no serviço ou chame com http://.</value>
   </data>
 </root>

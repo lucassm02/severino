@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography.X509Certificates;
@@ -16,6 +17,7 @@ using Severino.Proxy.Resources;
 using Yarp.ReverseProxy.Configuration;
 using Yarp.ReverseProxy.Forwarder;
 using Yarp.ReverseProxy.Model;
+using Yarp.ReverseProxy.Transforms;
 
 namespace Severino.Proxy;
 
@@ -58,6 +60,12 @@ public sealed class ProxyServer(ILoggerFactory loggerFactory, Func<string, X509C
     private IReadOnlyDictionary<string, TrafficRules> _rules = new Dictionary<string, TrafficRules>();
     private int? _httpsPort;
     private bool _disposed;
+
+    /// <summary>
+    /// How long a target may take to start answering before a 504: enough to sit on a breakpoint in
+    /// the backend. It does not touch an answer that already started.
+    /// </summary>
+    public TimeSpan AnswerTimeout { get; init; } = TimeSpan.FromMinutes(10);
 
     /// <summary>The HTTP listener.</summary>
     public ProxyStatus Status { get; private set; } = new(ProxyState.Stopped, 0);
@@ -170,6 +178,32 @@ public sealed class ProxyServer(ILoggerFactory loggerFactory, Func<string, X509C
     }
 
 
+    private static readonly object TlsKey = new();
+
+    /// <summary>A handshake in progress: the name asked for, and whether there was a certificate for it.</summary>
+    private sealed record TlsAttempt(string? ServerName, bool HadCertificate);
+
+    private void RecordFailedTls(ConnectionContext connection, TlsAttempt attempt, int port)
+    {
+        if (requests is null)
+            return;
+        var name = string.IsNullOrEmpty(attempt.ServerName) ? null : attempt.ServerName;
+        var route = name is null ? null : RouteRules.ForHost(_routes, name).FirstOrDefault();
+        var service = name is null || route is not null ? null
+            : _services.FirstOrDefault(s => s.Enabled && s.Names.Contains(name, StringComparer.OrdinalIgnoreCase));
+
+        var problem = attempt.HadCertificate ? Strings.Tls_Refused
+            : name is null ? Strings.Tls_NoName
+            : route is { Https: false } ? string.Format(Strings.Tls_RouteOff, name)
+            : service is { Https: false } ? string.Format(Strings.Tls_ServiceOff, name)
+            : service is not null && !ServiceHttp.HasHttp(service) ? string.Format(Strings.Tls_ServiceNoHttp, name)
+            : route is not null || service is not null ? string.Format(Strings.Tls_NotCovered, name)
+            : string.Format(Strings.Tls_NoRoute, name);
+        // A service's connection comes through the forwarder: this port is not the one the client called.
+        var authority = (name ?? "127.0.0.1") + (port == 443 || service is not null ? "" : $":{port}");
+        requests.AddFailedTls(authority, problem, route?.Id ?? service?.Id, requests.CallerOf(connection.RemoteEndPoint));
+    }
+
     private async Task<Listener?> StartListenerAsync(int port, bool tls, CancellationToken cancellationToken)
     {
         var (yarpRoutes, clusters) = ProxyConfigMapper.Map(_routes, tls ? Status.Port : port, _httpsPort, _services);
@@ -192,17 +226,46 @@ public sealed class ProxyServer(ILoggerFactory loggerFactory, Func<string, X509C
                     if (!tls)
                         return;
                     listen.Protocols = HttpProtocols.Http1AndHttp2;
+                    // Around the handshake: a failed one never becomes a request, so it is told here.
+                    listen.Use(inner => async connection =>
+                    {
+                        await inner(connection);
+                        if (connection.Items.TryGetValue(TlsKey, out var value) && value is TlsAttempt attempt)
+                            RecordFailedTls(connection, attempt, port);
+                    });
                     listen.UseHttps(new HttpsConnectionAdapterOptions
                     {
                         // No certificate means no handshake: unknown names and routes without HTTPS fail at TLS.
-                        ServerCertificateSelector = (_, serverName) => CertificateFor(serverName),
+                        ServerCertificateSelector = (connection, serverName) =>
+                        {
+                            var certificate = CertificateFor(serverName);
+                            connection?.Items[TlsKey] = new TlsAttempt(serverName, certificate is not null);
+                            return certificate;
+                        },
+                    });
+                    listen.Use(inner => connection =>
+                    {
+                        connection.Items.Remove(TlsKey);
+                        return inner(connection);
                     });
                 });
             }
             kestrel.Limits.MaxRequestBodySize = null;
             kestrel.AddServerHeader = false;
         });
-        builder.Services.AddReverseProxy().LoadFromMemory(yarpRoutes, clusters);
+        builder.Services.AddReverseProxy().LoadFromMemory(yarpRoutes, clusters).AddTransforms(transforms =>
+        {
+            transforms.AddRequestTransform(context =>
+            {
+                Address(context);
+                return ValueTask.CompletedTask;
+            });
+            transforms.AddResponseTransform(context =>
+            {
+                Proxy.AnswerTimeout.Answered(context.HttpContext);
+                return ValueTask.CompletedTask;
+            });
+        });
         builder.Services.AddSingleton<IForwarderHttpClientFactory, ProxyHttpClientFactory>();
 
         var app = builder.Build();
@@ -217,6 +280,7 @@ public sealed class ProxyServer(ILoggerFactory loggerFactory, Func<string, X509C
             pipeline.Use(GateAsync);
             pipeline.Use((context, next) => RouteTraffic.ApplyAsync(context, next, _rules));
             pipeline.Use(WriteErrorPageAsync);
+            pipeline.Use((context, next) => Proxy.AnswerTimeout.ApplyAsync(context, next, AnswerTimeout));
         });
         app.MapFallback(context => WriteNotFoundAsync(context, tls, port));
 
@@ -247,11 +311,36 @@ public sealed class ProxyServer(ILoggerFactory loggerFactory, Func<string, X509C
             return next();
 
         var port = https.Port == 443 ? "" : $":{https.Port}";
-        var request = context.Request;
         RequestLog.MarkFromProxy(context);
         context.Response.StatusCode = StatusCodes.Status307TemporaryRedirect;
-        context.Response.Headers.Location = $"https://{host}{port}{request.PathBase}{request.Path}{request.QueryString}";
+        context.Response.Headers.Location = $"https://{host}{port}{ForwardAddress.PathAndQuery(context.Request)}";
         return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// The last step before a request leaves: the path as the client wrote it, and HTTP/2 for gRPC,
+    /// which speaks nothing else (without TLS there is no negotiation to find that out).
+    /// </summary>
+    private void Address(RequestTransformContext context)
+    {
+        var request = context.HttpContext.Request;
+        var route = context.HttpContext.GetReverseProxyFeature().Route.Config;
+        var skip = int.Parse(route.Metadata!.GetValueOrDefault(ProxyConfigMapper.StripKey) ?? "0", CultureInfo.InvariantCulture);
+
+        // "/admin%2Fusers" is not below /admin here, but a server that decodes %2F would say it is.
+        // When /admin is another route, maybe with a password, the target gets what it always got: "%252F".
+        var another = ForwardAddress.HasEncodedSlash(request.Path) && !route.Metadata!.ContainsKey(ProxyConfigMapper.ServiceKey)
+            && RouteRules.Find(_routes, request.Host.Host, ForwardAddress.WithPlainSlashes(request.Path))?.Id.ToString("N") != route.RouteId;
+        var address = (another ? null : ForwardAddress.Faithful(request, context.DestinationPrefix, skip))
+            ?? RequestUtilities.MakeDestinationAddress(context.DestinationPrefix, context.Path, context.Query.QueryString);
+        context.ProxyRequest.RequestUri = address;
+        RequestLog.MarkSent(context.HttpContext, address);
+
+        if (Proxy.AnswerTimeout.IsGrpc(request) && address.Scheme == Uri.UriSchemeHttp)
+        {
+            context.ProxyRequest.Version = HttpVersion.Version20;
+            context.ProxyRequest.VersionPolicy = HttpVersionPolicy.RequestVersionExact;
+        }
     }
 
     private static async Task StopAsync(Listener? listener)
@@ -338,7 +427,7 @@ public sealed class ProxyServer(ILoggerFactory loggerFactory, Func<string, X509C
         static bool Applies(TrafficRules rules) => rules.Cors || rules.DelayMs > 0 || rules.FailPercent > 0;
     }
 
-    private static async Task WriteErrorPageAsync(HttpContext context, Func<Task> next)
+    private async Task WriteErrorPageAsync(HttpContext context, Func<Task> next)
     {
         await next();
 
@@ -346,16 +435,22 @@ public sealed class ProxyServer(ILoggerFactory loggerFactory, Func<string, X509C
         if (error is null || context.Response.HasStarted)
             return;
 
+        // The client left first: there is no one to show a page to, and nothing to blame the target for.
+        if (context.RequestAborted.IsCancellationRequested)
+            return;
+
         var metadata = context.GetReverseProxyFeature().Route.Config.Metadata!;
         var (domain, target) = (metadata[ProxyConfigMapper.DomainKey], metadata[ProxyConfigMapper.TargetKey]);
-        var timedOut = error.Error == ForwarderError.RequestTimedOut;
+        var failure = ForwardFailures.Of(context, error);
+        var timedOut = failure == ForwardFailure.TimedOut;
 
         RequestLog.MarkFromProxy(context);
+        RequestLog.MarkProblem(context, string.Format(ForwardFailures.Sentence(failure), domain, ErrorPages.Display(target), ErrorPages.Minutes(AnswerTimeout)));
         context.Response.StatusCode = timedOut ? StatusCodes.Status504GatewayTimeout : StatusCodes.Status502BadGateway;
         context.Response.ContentType = "text/html; charset=utf-8";
         await context.Response.WriteAsync(timedOut
-            ? ErrorPages.GatewayTimeout(domain, target)
-            : ErrorPages.BadGateway(domain, target));
+            ? ErrorPages.GatewayTimeout(domain, target, AnswerTimeout)
+            : ErrorPages.BadGateway(domain, target, failure));
     }
 
     private Task WriteNotFoundAsync(HttpContext context, bool tls, int port)

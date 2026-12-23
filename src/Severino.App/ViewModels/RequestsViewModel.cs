@@ -10,6 +10,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Severino.App.Resources;
 using Severino.App.Services;
+using Severino.Contracts;
 using Severino.Core.Configuration;
 using Severino.Core.Routes;
 using Severino.Proxy;
@@ -28,18 +29,34 @@ public enum StatusClass
 /// <summary>One row of the request log.</summary>
 public sealed partial class RequestItemViewModel(RequestEntry entry) : ObservableObject
 {
+    /// <summary>What the row shows is from this moment of the entry; <see cref="Refresh"/> looks again.</summary>
+    private object _seen = entry.Version;
+
     public RequestEntry Entry { get; } = entry;
+
+    /// <summary>Passed the filters the last time they ran; kept by the list.</summary>
+    internal bool Shown { get; set; }
 
     public string Time => Entry.Time.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture);
     public string Method => Entry.IsWebSocket ? "WS" : Entry.Method;
     public string Host => Entry.Host;
-    public string Path => Entry.PathAndQuery;
+
+    /// <summary>For a failed TLS handshake, which has no path, the reason.</summary>
+    public string Path => IsFailedTls ? Entry.Details?.Problem ?? "" : Entry.PathAndQuery;
     public int Status => Entry.Status;
 
     /// <summary>A service route's TCP connection has no HTTP status: it either reached the target or not.</summary>
     public bool IsTcp => Entry.Scheme == "tcp";
 
-    public string StatusText => IsTcp ? (Entry.Status == 200 ? "ok" : Strings.Requests_TcpFailed) : Entry.Status.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    public bool IsFailedTls => Entry.Scheme == RequestEntry.FailedTls;
+
+    /// <summary>The target has not answered yet.</summary>
+    public bool IsWaiting => IsOpen && Entry.Status == 0;
+
+    public string StatusText => IsWaiting ? Strings.Requests_Waiting
+        : IsFailedTls ? Strings.Requests_TcpFailed
+        : IsTcp ? (Entry.Status == 200 ? "ok" : Strings.Requests_TcpFailed)
+        : Entry.Status.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     public bool FromProxy => Entry.FromProxy;
 
@@ -47,10 +64,11 @@ public sealed partial class RequestItemViewModel(RequestEntry entry) : Observabl
     public string? Caller => Entry.Caller;
 
     /// <summary>The address to copy: a URL for HTTP, "name:port" for a TCP connection.</summary>
-    public string Url => IsTcp ? Entry.Authority : $"{Entry.Scheme}://{Entry.Authority}{Entry.PathAndQuery}";
+    public string Url => IsTcp ? Entry.Authority : IsFailedTls ? $"https://{Entry.Authority}/" : $"{Entry.Scheme}://{Entry.Authority}{Entry.PathAndQuery}";
 
     public StatusClass StatusClass => Entry.Status switch
     {
+        _ when IsFailedTls => StatusClass.ServerError,
         < 200 => StatusClass.Informational,
         < 300 => StatusClass.Success,
         < 400 => StatusClass.Redirect,
@@ -62,18 +80,79 @@ public sealed partial class RequestItemViewModel(RequestEntry entry) : Observabl
 
     public string DurationText => Entry.Duration switch
     {
+        _ when IsFailedTls => "",
+        // Counting, so a request that hangs is told from one that just started.
+        null when IsWaiting => (DateTimeOffset.Now - Entry.Time) is { TotalSeconds: >= 1 } waited ? Text(waited) : "",
         null => Strings.Requests_Open,
+        { } duration => Text(duration),
+    };
+
+    private static string Text(TimeSpan duration) => duration switch
+    {
         { TotalMilliseconds: < 1 } => "<1 ms",
         { TotalSeconds: < 1 } d => $"{d.TotalMilliseconds:0} ms",
         { TotalMinutes: < 1 } d => $"{d.TotalSeconds:0.0} s",
-        var d => $"{(int)d.Value.TotalMinutes} min {d.Value.Seconds} s",
+        var d => $"{(int)d.TotalMinutes} min {d.Seconds} s",
     };
 
-    /// <summary>Picks up the duration once a WebSocket closes.</summary>
-    public void Refresh() => OnPropertyChanged(nameof(DurationText));
+    /// <summary>Picks up what happened to the request since; true when there was news other than time passing.</summary>
+    public bool Refresh()
+    {
+        var version = Entry.Version;
+        if (ReferenceEquals(version, _seen))
+        {
+            if (IsWaiting)
+                OnPropertyChanged(nameof(DurationText));
+            return false;
+        }
+        _seen = version;
+        OnPropertyChanged("");
+        return true;
+    }
 }
 
-public sealed record DomainFilter(string? Domain, string Label)
+/// <summary>What to show by status.</summary>
+public enum StatusChoice
+{
+    All,
+    /// <summary>4xx, 5xx and connections that failed.</summary>
+    Failed,
+    Open,
+    Success,
+    Redirect,
+    ClientError,
+    ServerError,
+}
+
+public sealed record StatusFilter(StatusChoice Choice, string Label)
+{
+    public static readonly IReadOnlyList<StatusFilter> Every =
+    [
+        new(StatusChoice.All, Strings.Requests_StatusAll),
+        new(StatusChoice.Failed, Strings.Requests_StatusFailed),
+        new(StatusChoice.Open, Strings.Requests_StatusOpen),
+        new(StatusChoice.Success, "2xx"),
+        new(StatusChoice.Redirect, "3xx"),
+        new(StatusChoice.ClientError, "4xx"),
+        new(StatusChoice.ServerError, "5xx"),
+    ];
+
+    public bool Matches(RequestItemViewModel item) => Choice switch
+    {
+        StatusChoice.All => true,
+        StatusChoice.Failed => item.StatusClass is StatusClass.ClientError or StatusClass.ServerError,
+        StatusChoice.Open => item.IsOpen,
+        StatusChoice.Success => !item.IsTcp && item.StatusClass == StatusClass.Success,
+        StatusChoice.Redirect => item.StatusClass == StatusClass.Redirect,
+        StatusChoice.ClientError => item.StatusClass == StatusClass.ClientError,
+        _ => item.Status >= 500,
+    };
+
+    public override string ToString() => Label;
+}
+
+/// <summary>A route's domain, maybe a wildcard, or a service by any of its names; null <paramref name="Domain"/> for all.</summary>
+public sealed record DomainFilter(string? Domain, string Label, IReadOnlyList<string>? Names = null)
 {
     public static readonly DomainFilter All = new(null, Strings.Requests_AllDomains);
 
@@ -99,10 +178,10 @@ public sealed partial class RequestsViewModel : ObservableObject
         _proxy = proxy;
 
         View = CollectionViewSource.GetDefaultView(Items);
-        View.Filter = item => SelectedDomain.Domain is not { } domain || ((RequestItemViewModel)item).Host == domain;
+        View.Filter = item => ((RequestItemViewModel)item).Shown = Matches((RequestItemViewModel)item);
 
-        RefreshDomains(config.Current.Routes);
-        config.Changed += (_, c) => Dispatch(() => RefreshDomains(c.Routes));
+        RefreshDomains(config.Current);
+        config.Changed += (_, c) => Dispatch(() => RefreshDomains(c));
         proxy.StatusChanged += (_, _) => Dispatch(() => OnPropertyChanged(nameof(EmptyText)));
 
         if (Application.Current is not null)
@@ -119,9 +198,74 @@ public sealed partial class RequestsViewModel : ObservableObject
     [ObservableProperty]
     public partial DomainFilter SelectedDomain { get; set; } = DomainFilter.All;
 
-    partial void OnSelectedDomainChanged(DomainFilter value)
+    partial void OnSelectedDomainChanged(DomainFilter value) => ApplyFilters();
+
+    public IReadOnlyList<StatusFilter> Statuses => StatusFilter.Every;
+
+    [ObservableProperty]
+    public partial StatusFilter SelectedStatus { get; set; } = StatusFilter.Every[0];
+
+    partial void OnSelectedStatusChanged(StatusFilter value) => ApplyFilters();
+
+    /// <summary>Words that all have to be in the line: "pedidos 500".</summary>
+    [ObservableProperty]
+    public partial string Search { get; set; } = "";
+
+    private string[] _words = [];
+
+    partial void OnSearchChanged(string value)
+    {
+        _words = value.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        ApplyFilters();
+    }
+
+    public bool HasFilters => SelectedDomain.Domain is not null || SelectedStatus.Choice != StatusChoice.All || _words.Length > 0;
+
+    [RelayCommand]
+    private void ClearFilters()
+    {
+        SelectedDomain = DomainFilter.All;
+        SelectedStatus = StatusFilter.Every[0];
+        Search = "";
+    }
+
+    /// <summary>
+    /// "Ver requisições" of a route ("meuapp.sev/api") or a service: only its lines, whatever was
+    /// filtered before. A route with a path has it searched, since its domain may have others.
+    /// </summary>
+    public void ShowOnly(string name)
+    {
+        var slash = name.IndexOf('/');
+        var (domain, path) = slash < 0 ? (name, "") : (name[..slash], name[slash..]);
+        SelectedStatus = StatusFilter.Every[0];
+        var filter = Domains.FirstOrDefault(d => d.Domain is not null && (d.Domain == domain || d.Names?.Contains(domain) == true));
+        SelectedDomain = filter ?? DomainFilter.All;
+        Search = filter is null ? name : path;
+    }
+
+    private bool Matches(RequestItemViewModel item) =>
+        SelectedStatus.Matches(item) && IsOf(SelectedDomain, item.Host)
+        && _words.All(w => item.Path.Contains(w, StringComparison.OrdinalIgnoreCase) || item.Host.Contains(w, StringComparison.OrdinalIgnoreCase)
+            || item.StatusText.Contains(w, StringComparison.OrdinalIgnoreCase) || item.Method.Contains(w, StringComparison.OrdinalIgnoreCase)
+            || item.Caller?.Contains(w, StringComparison.OrdinalIgnoreCase) == true);
+
+    private bool IsOf(DomainFilter filter, string host)
+    {
+        if (filter.Domain is not { } domain)
+            return true;
+        if (filter.Names is { } names)
+            return names.Contains(host, StringComparer.OrdinalIgnoreCase);
+        if (!DomainName.IsWildcard(domain))
+            return string.Equals(domain, host, StringComparison.OrdinalIgnoreCase);
+        // api.meuapp.sev with a route of its own is not *.meuapp.sev's.
+        return DomainName.MatchesWildcard(domain, host.ToLowerInvariant())
+            && !Domains.Any(d => string.Equals(d.Domain, host, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private void ApplyFilters()
     {
         View.Refresh();
+        OnPropertyChanged(nameof(HasFilters));
         OnPropertyChanged(nameof(IsEmpty));
         OnPropertyChanged(nameof(EmptyText));
     }
@@ -142,8 +286,8 @@ public sealed partial class RequestsViewModel : ObservableObject
     public bool IsEmpty => View.IsEmpty;
 
     public string EmptyText => _proxy.Status.State == ProxyState.Running
-        ? SelectedDomain.Domain is { } domain
-            ? string.Format(Strings.Requests_NoneFor, domain)
+        ? _words.Length > 0 || SelectedStatus.Choice != StatusChoice.All ? Strings.Requests_NoneMatch
+            : SelectedDomain.Domain is { } domain ? string.Format(Strings.Requests_NoneFor, domain)
             : Strings.Requests_EmptyHint
         : Strings.Requests_ProxyDown;
 
@@ -190,9 +334,14 @@ public sealed partial class RequestsViewModel : ObservableObject
             _chosenTab = value;
     }
 
-    partial void OnSelectedChanged(RequestItemViewModel? value)
+    partial void OnSelectedChanged(RequestItemViewModel? value) => ShowDetails(value);
+
+    private void ShowDetails(RequestItemViewModel? value)
     {
+        var before = Details;
         Details = value is null ? null : new RequestDetailsViewModel(value, RouteName(value.Entry.Details?.RouteId), CaptureBodies);
+        if (Details is not null && ReferenceEquals(before?.Item, value))
+            (Details.ShowHidden, Details.Message) = (before!.ShowHidden, before.Message);
         DetailsTab = Details?.IsHttp == false ? 0 : _chosenTab;
     }
 
@@ -285,7 +434,7 @@ public sealed partial class RequestsViewModel : ObservableObject
     [RelayCommand]
     private static void Open(RequestItemViewModel? item)
     {
-        if (item is not null && !item.Entry.IsWebSocket && !item.IsTcp)
+        if (item is not null && !item.Entry.IsWebSocket && !item.IsTcp && !item.IsFailedTls)
             Browser.Open(item.Url);
     }
 
@@ -308,12 +457,34 @@ public sealed partial class RequestsViewModel : ObservableObject
             Show(fresh);
         }
 
+        var moved = false;
         for (var i = _open.Count - 1; i >= 0; i--)
         {
-            _open[i].Refresh();
-            if (!_open[i].IsOpen)
+            var item = _open[i];
+            if (item.Refresh())
+            {
+                // The answer may put the line in or out of the filters, or be news for the open panel.
+                if (Matches(item) != item.Shown)
+                {
+                    Refilter(item);
+                    moved = true;
+                }
+                if (ReferenceEquals(item, Selected))
+                    ShowDetails(item);
+            }
+            if (!item.IsOpen)
                 _open.RemoveAt(i);
         }
+        if (moved)
+            OnPropertyChanged(nameof(IsEmpty));
+    }
+
+    /// <summary>Asks the view about one row again; refreshing all of them on every answer would be too much.</summary>
+    private void Refilter(RequestItemViewModel item)
+    {
+        var view = (IEditableCollectionView)View;
+        view.EditItem(item);
+        view.CommitEdit();
     }
 
     private void Show(IReadOnlyCollection<RequestEntry> entries)
@@ -337,14 +508,20 @@ public sealed partial class RequestsViewModel : ObservableObject
         OnPropertyChanged(nameof(IsEmpty));
     }
 
-    private void RefreshDomains(IEnumerable<RouteEntry> routes)
+    private void RefreshDomains(SeverinoConfig config)
     {
-        var domains = routes.Select(r => RouteRules.Normalize(r.Domain)).OfType<string>().Distinct().Order().ToList();
+        var domains = config.Routes.Select(r => RouteRules.Normalize(r.Domain)).OfType<string>().Distinct().Order().Select(d => new DomainFilter(d, d))
+            .Concat(config.Services.Where(s => s.Names.Count > 0).DistinctBy(s => s.Names[0]).OrderBy(s => s.Names[0], StringComparer.Ordinal)
+                .Select(s => new DomainFilter(s.Names[0], s.Names[0], s.Names)))
+            .ToList();
+        if (domains.Select(d => d.Domain).SequenceEqual(Domains.Skip(1).Select(d => d.Domain))
+            && domains.Zip(Domains.Skip(1)).All(p => (p.First.Names ?? []).SequenceEqual(p.Second.Names ?? [])))
+            return; // The list is the same: rebuilding it would close an open drop-down.
         var selected = SelectedDomain;
         while (Domains.Count > 1)
             Domains.RemoveAt(1);
         foreach (var domain in domains)
-            Domains.Add(new DomainFilter(domain, domain));
+            Domains.Add(domain);
         // A removed route's filter falls back to everything.
         SelectedDomain = Domains.FirstOrDefault(d => d.Domain == selected.Domain) ?? DomainFilter.All;
     }

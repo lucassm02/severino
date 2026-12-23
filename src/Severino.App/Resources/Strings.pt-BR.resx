@@ -117,6 +117,9 @@ Atualize o Severino ou mova o arquivo:
   <data name="Common_SeeInServices" xml:space="preserve">
     <value>Ver em Serviços</value>
   </data>
+  <data name="Common_SeeRequests" xml:space="preserve">
+    <value>Ver requisições</value>
+  </data>
   <data name="Common_SeverinoDoorman" xml:space="preserve">
     <value>Severino, o porteiro</value>
   </data>
@@ -708,10 +711,19 @@ Atualize o Severino ou mova o arquivo:
     <value>Esconder até abrir o Severino de novo</value>
   </data>
   <data name="Requests_AllDomains" xml:space="preserve">
-    <value>Todos os domínios</value>
+    <value>Todos os nomes</value>
+  </data>
+  <data name="Requests_BodyOpen" xml:space="preserve">
+    <value>Ainda em andamento: o conteúdo aparece quando terminar.</value>
   </data>
   <data name="Requests_Clear" xml:space="preserve">
     <value>Limpar</value>
+  </data>
+  <data name="Requests_ClearFilters" xml:space="preserve">
+    <value>Limpar filtros</value>
+  </data>
+  <data name="Requests_ClearTip" xml:space="preserve">
+    <value>Esvazia a lista</value>
   </data>
   <data name="Requests_Domain" xml:space="preserve">
     <value>Domínio</value>
@@ -726,7 +738,7 @@ Atualize o Severino ou mova o arquivo:
     <value>Nenhuma requisição</value>
   </data>
   <data name="Requests_FilterName" xml:space="preserve">
-    <value>Filtrar por domínio</value>
+    <value>Filtrar por rota ou serviço</value>
   </data>
   <data name="Requests_FromSeverinoTip" xml:space="preserve">
     <value>Resposta do próprio Severino, não do seu servidor</value>
@@ -746,6 +758,9 @@ Atualize o Severino ou mova o arquivo:
   <data name="Requests_NoneFor" xml:space="preserve">
     <value>Nenhuma requisição para {0} ainda.</value>
   </data>
+  <data name="Requests_NoneMatch" xml:space="preserve">
+    <value>Nada na lista combina com a busca e os filtros.</value>
+  </data>
   <data name="Requests_Open" xml:space="preserve">
     <value>aberto</value>
   </data>
@@ -755,11 +770,35 @@ Atualize o Severino ou mova o arquivo:
   <data name="Requests_Pause" xml:space="preserve">
     <value>Pausar</value>
   </data>
+  <data name="Requests_Problem" xml:space="preserve">
+    <value>Problema</value>
+  </data>
   <data name="Requests_ProxyDown" xml:space="preserve">
     <value>O proxy não está rodando. Veja a barra inferior.</value>
   </data>
   <data name="Requests_Resume" xml:space="preserve">
     <value>Retomar</value>
+  </data>
+  <data name="Requests_SearchName" xml:space="preserve">
+    <value>Buscar requisições</value>
+  </data>
+  <data name="Requests_SearchPlaceholder" xml:space="preserve">
+    <value>Buscar caminho, nome ou status</value>
+  </data>
+  <data name="Requests_SentAs" xml:space="preserve">
+    <value>Enviado como</value>
+  </data>
+  <data name="Requests_StatusAll" xml:space="preserve">
+    <value>Qualquer status</value>
+  </data>
+  <data name="Requests_StatusFailed" xml:space="preserve">
+    <value>Com erro</value>
+  </data>
+  <data name="Requests_StatusFilter" xml:space="preserve">
+    <value>Filtrar por status</value>
+  </data>
+  <data name="Requests_StatusOpen" xml:space="preserve">
+    <value>Em andamento</value>
   </data>
   <data name="Requests_TcpFailed" xml:space="preserve">
     <value>falhou</value>
@@ -2211,6 +2250,9 @@ Adicionar esses domínios às exceções do proxy? Eles entram na mesma lista de
   </data>
   <data name="Requests_Caller" xml:space="preserve">
     <value>Veio de</value>
+  </data>
+  <data name="Requests_Waiting" xml:space="preserve">
+    <value>aguardando</value>
   </data>
   <data name="Source_Add" xml:space="preserve">
     <value>Adicionar</value>

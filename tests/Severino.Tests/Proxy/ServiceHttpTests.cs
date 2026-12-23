@@ -3,6 +3,9 @@ using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Cryptography.X509Certificates;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Severino.Core.Configuration;
 using Severino.Proxy;
@@ -116,6 +119,21 @@ public sealed class ServiceHttpTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Https_on_a_service_without_it_fails_at_once_and_says_why()
+    {
+        var port = TestBackend.FreePort();
+        var service = Service(port);
+        await StartAsync(service);
+        using var client = Client(_address);
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync($"https://catalogoapi:{port}/").WaitAsync(TimeSpan.FromSeconds(5)));
+
+        var entry = Assert.Single(_log.Since(-1), e => e.Scheme == RequestEntry.FailedTls);
+        Assert.Equal(service.Id, entry.Details!.RouteId);
+        Assert.Contains("desligado no serviço catalogoapi", entry.Details.Problem);
+    }
+
+    [Fact]
     public async Task A_call_from_wsl_keeps_its_caller_through_the_proxy_even_with_the_port_taken()
     {
         var callers = new Severino.Core.Network.LocalCallers();
@@ -209,6 +227,70 @@ public sealed class ServiceHttpTests : IAsyncLifetime
         using var response = await client.GetAsync("http://catalogoapi/echo");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    /// <summary>A gRPC server in development: HTTP/2 only, without TLS, with a trailer after the answer.</summary>
+    private static async Task<WebApplication> StartGrpcAsync()
+    {
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.ConfigureKestrel(k => k.Listen(IPAddress.Loopback, 0, listen => listen.Protocols = Microsoft.AspNetCore.Server.Kestrel.Core.HttpProtocols.Http2));
+        var app = builder.Build();
+        app.MapPost("/loja.Pedidos/Listar", async (HttpContext c) =>
+        {
+            c.Response.ContentType = "application/grpc";
+            c.Response.DeclareTrailer("grpc-status");
+            await c.Request.Body.CopyToAsync(c.Response.Body);
+            c.Response.AppendTrailer("grpc-status", "0");
+        });
+        await app.StartAsync();
+        return app;
+    }
+
+    private static HttpRequestMessage GrpcCall(string url) => new(HttpMethod.Post, url)
+    {
+        Version = HttpVersion.Version20,
+        VersionPolicy = HttpVersionPolicy.RequestVersionExact,
+        Headers = { { "TE", "trailers" } },
+        Content = new ByteArrayContent([0, 0, 0, 0, 1, 7]) { Headers = { { "Content-Type", "application/grpc" } } },
+    };
+
+    [Theory]
+    [InlineData("http")]
+    [InlineData("https")]
+    public async Task Grpc_works_on_a_port_marked_http_with_and_without_tls(string scheme)
+    {
+        await using var grpc = await StartGrpcAsync();
+        var port = TestBackend.FreePort();
+        var service = Service(port, https: true);
+        await StartAsync(service with { Ports = [service.Ports[0] with { TargetPort = TestBackend.PortOf(grpc) }] });
+        using var client = Client(_address);
+
+        using var response = await client.SendAsync(GrpcCall($"{scheme}://catalogo.loja:{port}/loja.Pedidos/Listar"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal([0, 0, 0, 0, 1, 7], await response.Content.ReadAsByteArrayAsync());
+        Assert.Equal("0", response.TrailingHeaders.GetValues("grpc-status").Single());
+    }
+
+    [Theory]
+    [InlineData("P", "ROPFIND")]
+    [InlineData("PR", "OPFIND")]
+    public async Task A_method_cut_in_the_middle_is_still_an_http_request(string first, string rest)
+    {
+        var port = TestBackend.FreePort();
+        await StartAsync(Service(port));
+        using var socket = new TcpClient();
+        await socket.ConnectAsync(IPAddress.Parse(_address), port);
+        socket.NoDelay = true;
+        var stream = socket.GetStream();
+
+        await stream.WriteAsync(System.Text.Encoding.ASCII.GetBytes(first));
+        await Task.Delay(50);
+        await stream.WriteAsync(System.Text.Encoding.ASCII.GetBytes($"{rest} /headers HTTP/1.1\r\nHost: catalogo.loja:{port}\r\nConnection: close\r\n\r\n"));
+
+        Assert.StartsWith("HTTP/1.1 200", await new StreamReader(stream).ReadToEndAsync());
+        Assert.Contains(_log.Since(-1), e => e.Method == "PROPFIND");
     }
 
     [Fact]

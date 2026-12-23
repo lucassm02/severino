@@ -20,7 +20,7 @@
 - **Environments**: the same name, like `sql.banco`, in production, staging and the rest, switched from the status bar or the tray.
 - **Project files**: a `severino.json` in the repository brings the project's routes, services and DNS entries, after a preview.
 - **WSL**: the distros you choose call the same names, and can trust the local CA.
-- **Requests**: a log of what went through the proxy and the services, kept in memory only, with each request's headers and bodies, copy as curl, repeat and HAR export.
+- **Requests**: a log of what went through the proxy and the services, kept in memory only, as they happen, with search, filters, each request's headers and bodies, the reason when HTTPS fails, copy as curl, repeat and HAR export.
 - **Notices**: the tray tells when a route or service stops answering, and when it is back.
 - **PowerShell**: a module that talks to the running app (`New-SeverinoRoute`, `Set-SeverinoDns`, `Set-SeverinoEnvironment`, `Import-SeverinoProject`).
 - **English and Portuguese**: the app follows the Windows language, or the one you pick in Settings.

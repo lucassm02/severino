@@ -5,7 +5,8 @@ namespace Severino.Proxy;
 /// with <paramref name="captureLimit"/> above zero, keeping a copy of the first ones. Never waits
 /// for more data than the caller asked for: streaming, SSE and HMR go through as before.
 /// </summary>
-internal sealed class TapStream(Stream inner, int captureLimit) : Stream
+/// <param name="onData">Called after each piece that goes through.</param>
+internal sealed class TapStream(Stream inner, int captureLimit, Action? onData = null) : Stream
 {
     private readonly MemoryStream? _copy = captureLimit > 0 ? new() : null;
 
@@ -75,6 +76,8 @@ internal sealed class TapStream(Stream inner, int captureLimit) : Stream
     private void Tap(ReadOnlySpan<byte> data)
     {
         Count += data.Length;
+        if (data.Length > 0)
+            onData?.Invoke();
         if (_copy is null || data.Length == 0)
             return;
         var room = captureLimit - (int)_copy.Length;

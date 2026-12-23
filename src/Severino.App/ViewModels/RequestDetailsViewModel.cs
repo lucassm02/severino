@@ -31,33 +31,44 @@ public sealed partial class RequestDetailsViewModel : ObservableObject
         var entry = item.Entry;
         var details = entry.Details;
 
-        Title = $"{item.Method} {entry.PathAndQuery}";
+        Title = item.IsFailedTls ? $"TLS {entry.Host}" : $"{item.Method} {entry.PathAndQuery}";
         Url = item.Url;
-        IsHttp = details is not null;
+        IsHttp = details is not null && !item.IsFailedTls;
+        IsTcp = item.IsTcp;
         CanReplay = RequestExport.CanReplay(entry);
 
         var general = new List<DetailLine>
         {
             new(Strings.Requests_Time, entry.Time.ToString("G", CultureInfo.CurrentCulture)),
             new("Status", item.StatusText),
-            new(Strings.Requests_Duration, item.DurationText),
         };
+        // While it waits, a duration here would be frozen at the moment the panel opened.
+        if (!item.IsWaiting && item.DurationText.Length > 0)
+            general.Add(new(Strings.Requests_Duration, item.DurationText));
         if (entry.Caller is not null)
             general.Add(new(Strings.Requests_Caller, entry.Caller));
         if (routeName is not null)
             general.Add(new(Strings.Requests_Route, routeName));
-        if (details is not null)
+        if (IsHttp && details is not null)
         {
-            general.Add(new(Strings.Requests_Target, entry.FromProxy || details.Target is null ? Strings.Requests_AnsweredBySeverino : details.Target));
+            // Not forwarded yet, there is nothing to say about where it went.
+            if (!item.IsWaiting || details.Target is not null)
+                general.Add(new(Strings.Requests_Target, entry.FromProxy || details.Target is null ? Strings.Requests_AnsweredBySeverino : details.Target));
+            // The address as it went out, next to the one the browser asked for: a difference between
+            // the two explains a 404 the server gives only through the route.
+            if (details.Sent is not null)
+                general.Add(new(Strings.Requests_SentAs, details.Sent));
             general.Add(new(Strings.Requests_SentBytes, Size(details.RequestBytes)));
             general.Add(new(Strings.Requests_ReceivedBytes, Size(details.ResponseBytes)));
         }
+        if (details?.Problem is { } problem)
+            general.Add(new(Strings.Requests_Problem, problem));
         General = general;
 
         HasHidden = details is not null && details.RequestHeaders.Concat(details.ResponseHeaders).Any(h => Secret.Contains(h.Key));
         HeadersCutText = details?.HeadersCut == true ? Strings.Requests_HeadersCut : null;
-        (RequestBodyText, RequestBodyNote) = Body(details, response: false, bodiesOn);
-        (ResponseBodyText, ResponseBodyNote) = Body(details, response: true, bodiesOn);
+        (RequestBodyText, RequestBodyNote) = Body(details, response: false, bodiesOn, item.IsOpen);
+        (ResponseBodyText, ResponseBodyNote) = Body(details, response: true, bodiesOn, item.IsOpen);
         ShowHeaders();
     }
 
@@ -67,8 +78,10 @@ public sealed partial class RequestDetailsViewModel : ObservableObject
 
     public string Url { get; }
 
-    /// <summary>False for a service route's TCP connection: no headers, no body.</summary>
+    /// <summary>False for a service route's TCP connection and for a failed TLS handshake: no headers, no body.</summary>
     public bool IsHttp { get; }
+
+    public bool IsTcp { get; }
 
     public bool CanReplay { get; }
 
@@ -112,10 +125,12 @@ public sealed partial class RequestDetailsViewModel : ObservableObject
         [.. (headers ?? []).Select(h => new HeaderLine(h.Key, h.Value, !ShowHidden && Secret.Contains(h.Key) ? Mask : h.Value))];
 
     /// <summary>The text to show, or a note saying why there is none.</summary>
-    private static (string? Text, string? Note) Body(RequestDetails? details, bool response, bool bodiesOn)
+    private static (string? Text, string? Note) Body(RequestDetails? details, bool response, bool bodiesOn, bool open)
     {
         if (details is null)
             return (null, null);
+        if (open)
+            return (null, Strings.Requests_BodyOpen);
         var bytes = response ? details.ResponseBytes : details.RequestBytes;
         var type = details.Header(response, "Content-Type");
         if (bytes == 0)

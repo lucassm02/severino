@@ -109,6 +109,8 @@ public sealed class RouteEditorTests : IDisposable
     [Theory]
     [InlineData(5432, "PostgreSQL")]
     [InlineData(6379, "Redis")]
+    [InlineData(5671, "RabbitMQ")]
+    [InlineData(1883, "MQTT")]
     [InlineData(3000, null)]
     [InlineData(8080, null)]
     public void Known_ports_that_do_not_speak_http(int port, string? program) =>

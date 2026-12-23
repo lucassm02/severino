@@ -70,12 +70,18 @@ O guia de testes manuais fica em `docs/pt-BR/testes/fase-10-ambientes-e-depuraca
 5. **Repetir.** Manda a mesma requisição de novo pelo proxy; ela aparece como linha nova no log. Fica indisponível para WebSocket, conexões TCP e requisições com corpo que não foi guardado.
 6. **Exportar HAR.** Salva as linhas visíveis (respeitando o filtro de domínio) num `.har` que o DevTools do navegador abre.
 7. **Só memória.** Nada disso vai para o disco, a não ser pelo "Exportar HAR" que a pessoa pediu.
+8. **Em andamento.** A linha entra quando a requisição chega, com "aguardando" e o tempo correndo. O status aparece quando a resposta começa, e a duração quando termina. Quem desiste antes da resposta fica como 499.
+9. **HTTPS que falha.** Um handshake que não termina vira uma linha `TLS`, com o motivo no lugar do caminho. As tentativas seguidas do navegador, em até 2 segundos, contam como uma.
+10. **Achar.** Busca por caminho, nome, método ou status (todas as palavras precisam aparecer), filtro por rota ou serviço e filtro por status. "Ver requisições", no menu da rota e do serviço, abre a aba com o filtro certo e limpa os anteriores.
 
 ### Como funciona
 
 - `RequestEntry` ganha: cabeçalhos de ida e volta (até 16 KB por entrada; o resto é cortado com aviso), o destino usado (URL do servidor ou da pasta), o id da rota, o tamanho da ida (`Content-Length` ou contado) e o da volta (contado), e os corpos quando guardados.
 - Os corpos são capturados por um fluxo que copia os primeiros 64 KB enquanto repassa tudo, sem segurar a requisição: streaming, SSE e HMR continuam funcionando. A ida usa o mesmo princípio sobre o corpo de entrada.
 - Repetir usa um `HttpClient` próprio que fala com o proxy em `127.0.0.1` na porta do esquema original, com o `Host` original e, em HTTPS, o SNI certo.
+- A entrada é atualizada em três momentos: no repasse ao destino, no início da resposta e no fim. Os corpos só entram no fim, e por isso um POST em andamento ainda não pode ser repetido.
+- O nome pedido no handshake é guardado no seletor de certificado; se a conexão termina sem passar pelo TLS, o proxy registra a falha. Clientes que só conferem o certificado depois do handshake, como o do .NET, não aparecem.
+- O filtro de uma rota curinga deixa de fora os nomes que têm rota própria. O de uma rota com caminho usa o domínio e busca o caminho.
 - HAR 1.2, com `timings` só de `wait` (o Severino não mede DNS nem conexão separadamente).
 
 ### Decisões

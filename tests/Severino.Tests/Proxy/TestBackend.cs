@@ -62,6 +62,16 @@ internal static class TestBackend
             return total.ToString();
         });
 
+        // Answers only when the caller gives up, and a stream that stays open after its first event.
+        app.MapGet("/hang", (HttpContext c) => Task.Delay(Timeout.Infinite, c.RequestAborted).ContinueWith(_ => { }));
+        app.MapGet("/events", async (HttpContext c) =>
+        {
+            c.Response.ContentType = "text/event-stream";
+            await c.Response.WriteAsync("data: oi\n\n");
+            await c.Response.Body.FlushAsync();
+            await Task.Delay(Timeout.Infinite, c.RequestAborted).ContinueWith(_ => { });
+        });
+
         app.Map("/ws", async (HttpContext context) =>
         {
             using var ws = await context.WebSockets.AcceptWebSocketAsync();

@@ -18,7 +18,7 @@
 - **Ambientes**: o mesmo nome, como `sql.banco`, em produção, staging e o que mais houver, trocado pela barra de status ou pela bandeja.
 - **Arquivo do projeto**: um `severino.json` no repositório traz as rotas, serviços e entradas DNS do projeto, depois de uma prévia.
 - **WSL**: as distros que você escolher chamam os mesmos nomes, e podem confiar na CA local.
-- **Requisições**: o log do que passou pelo proxy e pelos serviços, só em memória, com os cabeçalhos e corpos de cada requisição, copiar como curl, repetir e exportar em HAR.
+- **Requisições**: o log do que passou pelo proxy e pelos serviços, só em memória e na hora em que acontece, com busca, filtros, os cabeçalhos e corpos de cada requisição, o motivo quando o HTTPS falha, copiar como curl, repetir e exportar em HAR.
 - **Avisos**: a bandeja avisa quando uma rota ou serviço para de responder, e quando volta.
 - **PowerShell**: um módulo que fala com o app aberto (`New-SeverinoRoute`, `Set-SeverinoDns`, `Set-SeverinoEnvironment`, `Import-SeverinoProject`).
 - **Inglês e português**: o app segue o idioma do Windows, ou o que você escolher nas Configurações.

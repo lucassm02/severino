@@ -24,7 +24,8 @@ public sealed record ServicePortStatus(Guid RouteId, string Name, string Address
 /// TLS SNI, arrives as sent, and any protocol works (HTTP, gRPC, Postgres, Redis…).
 /// A port marked HTTP is piped to the proxy instead, which forwards it with the service's HTTPS
 /// and rules (see <see cref="ServiceHttp"/>): to its HTTPS port when the connection opens with a
-/// TLS handshake, to its HTTP port otherwise.
+/// TLS handshake, to its HTTP port otherwise. The exception is HTTP/2 without TLS (gRPC in
+/// development), which the proxy cannot take on a port shared with HTTP/1: it stays a tunnel.
 /// </summary>
 public sealed class ServiceForwarder(ILoggerFactory loggerFactory, RequestLog? requests = null, LocalCallers? callers = null) : IAsyncDisposable
 {
@@ -35,6 +36,12 @@ public sealed class ServiceForwarder(ILoggerFactory loggerFactory, RequestLog? r
 
     /// <summary>The first byte of a TLS handshake record.</summary>
     private const byte TlsHandshake = 0x16;
+
+    /// <summary>How HTTP/2 without TLS opens a connection; no HTTP/1 method starts like this.</summary>
+    private static readonly byte[] Http2Preface = "PRI"u8.ToArray();
+
+    /// <summary>How long the rest of the preface may take when a packet ended in the middle of it.</summary>
+    private static readonly TimeSpan PrefaceDelay = TimeSpan.FromMilliseconds(200);
 
     private static readonly string Loopback = IPAddress.Loopback.ToString();
     private const int BufferSize = 64 * 1024;
@@ -151,6 +158,10 @@ public sealed class ServiceForwarder(ILoggerFactory loggerFactory, RequestLog? r
             var detail = owner is null
                 ? string.Format(Strings.Forwarder_PortFailed, endpoint.Port, endpoint.Address, ex.Message)
                 : string.Format(Strings.Proxy_PortInUseBy, endpoint.Port, owner.Describe());
+            // A program on 0.0.0.0, like a container in WSL with mirrored networking, takes this address
+            // too: the name works, but nothing of Severino's does, which is hard to notice.
+            if (owner is not null || ex.SocketErrorCode == SocketError.AddressAlreadyInUse)
+                detail += " " + Strings.Forwarder_AnswersWithoutSeverino;
             _logger.LogWarning("Service port {Address}:{Port} unavailable: {Error}", endpoint.Address, endpoint.Port, ex.SocketErrorCode);
             failure = new(Guid.Empty, "", endpoint.Address, endpoint.Port, ProxyState.PortInUse, detail, owner);
             return false;
@@ -217,11 +228,17 @@ public sealed class ServiceForwarder(ILoggerFactory loggerFactory, RequestLog? r
             var authority = $"{target.Name}:{endpoint.Port}";
             var caller = callers?.Of(client.RemoteEndPoint);
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
-            var (host, port) = target.Via switch
+            var via = target.Via is Via.Http or Via.Sniff ? await SniffAsync(client, target.Via) : target.Via;
+            if (via == Via.TlsOff)
+            {
+                // The proxy's HTTP port would answer a handshake with an error no client understands.
+                requests?.AddFailedTls(authority, string.Format(Strings.Tls_ServiceOff, target.Name), target.RouteId, caller);
+                return;
+            }
+            var (host, port) = via switch
             {
                 Via.Http => (Loopback, target.ProxyHttp),
                 Via.Tls => (Loopback, target.ProxyHttps),
-                Via.Sniff => (Loopback, await StartsWithTlsAsync(client) ? target.ProxyHttps : target.ProxyHttp),
                 _ => (target.Host, target.Port),
             };
             var path = $"→ {host}:{port}";
@@ -241,10 +258,10 @@ public sealed class ServiceForwarder(ILoggerFactory loggerFactory, RequestLog? r
 
             using (upstream)
             // The proxy sees this connection, not the caller's: pass on who it is, before any byte.
-            using (caller is not null && target.Via != Via.Tunnel ? callers!.Register(((IPEndPoint)upstream.LocalEndPoint!).Port, caller) : null)
+            using (caller is not null && via != Via.Tunnel ? callers!.Register(((IPEndPoint)upstream.LocalEndPoint!).Port, caller) : null)
             {
                 // Through the proxy each request shows up in the log as HTTP: no TCP line as well.
-                var entry = target.Via == Via.Tunnel ? requests?.Add("tcp", authority, "TCP", path, 200, caller: caller) : null;
+                var entry = via == Via.Tunnel ? requests?.Add("tcp", authority, "TCP", path, 200, caller: caller) : null;
                 await Task.WhenAll(PumpAsync(client, upstream), PumpAsync(upstream, client));
                 entry?.Close(System.Diagnostics.Stopwatch.GetElapsedTime(started));
             }
@@ -276,19 +293,35 @@ public sealed class ServiceForwarder(ILoggerFactory loggerFactory, RequestLog? r
         }
     }
 
-    /// <summary>Peeks at the first byte without taking it: a TLS handshake starts with 0x16, an HTTP request with a letter.</summary>
-    private async Task<bool> StartsWithTlsAsync(Socket client)
+    /// <summary>
+    /// Peeks at the first bytes without taking them: a TLS handshake starts with 0x16, HTTP/2 without
+    /// TLS with "PRI", and anything else is an HTTP/1 request.
+    /// </summary>
+    private async Task<Via> SniffAsync(Socket client, Via allowed)
     {
-        var first = new byte[1];
+        var first = new byte[Http2Preface.Length];
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_shutdown.Token);
         timeout.CancelAfter(SniffTimeout);
         try
         {
-            return await client.ReceiveAsync(first, SocketFlags.Peek, timeout.Token) == 1 && first[0] == TlsHandshake;
+            var seen = 0;
+            while (true)
+            {
+                var read = await client.ReceiveAsync(first, SocketFlags.Peek, timeout.Token);
+                if (read > 0 && first[0] == TlsHandshake)
+                    return allowed == Via.Sniff ? Via.Tls : Via.TlsOff;
+                if (read == seen || !Http2Preface.AsSpan().StartsWith(first.AsSpan(0, read)))
+                    return Via.Http;
+                if (read == first.Length)
+                    return Via.Tunnel;
+                // "P" or "PR" so far, which POST and PROPFIND share: give the rest a moment to come.
+                seen = read;
+                await Task.Delay(PrefaceDelay, timeout.Token);
+            }
         }
-        catch (Exception ex) when (ex is SocketException or OperationCanceledException)
+        catch (Exception ex) when (ex is SocketException or OperationCanceledException or ObjectDisposedException)
         {
-            return false;
+            return Via.Http;
         }
     }
 
@@ -303,6 +336,9 @@ public sealed class ServiceForwarder(ILoggerFactory loggerFactory, RequestLog? r
 
         /// <summary>To the proxy's HTTPS port when the connection opens with TLS, to its HTTP port otherwise.</summary>
         Sniff,
+
+        /// <summary>A TLS handshake on an HTTP port of a service without HTTPS: nobody can answer it.</summary>
+        TlsOff,
     }
 
     private sealed record Target(Guid RouteId, string Name, string Host, int Port, Via Via = Via.Tunnel, int ProxyHttp = 0, int ProxyHttps = 0);

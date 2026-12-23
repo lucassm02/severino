@@ -70,7 +70,7 @@ public sealed class RouteAccessGate(byte[] key, TimeProvider time)
 
         if ((HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method)) && WantsPage(request))
         {
-            Redirect(context, $"{login}?next={Uri.EscapeDataString(path + request.QueryString.Value)}");
+            Redirect(context, $"{login}?next={Uri.EscapeDataString(ForwardAddress.PathAndQuery(request))}");
             return false;
         }
         var url = $"{request.Scheme}://{request.Host}{login}";
@@ -102,6 +102,11 @@ public sealed class RouteAccessGate(byte[] key, TimeProvider time)
 
     private async Task<bool> BasicAsync(HttpContext context, AccessRule rule, string domain)
     {
+        // One header, two owners: an app with its own Basic Auth (RabbitMQ's dashboard) needs
+        // Authorization for itself. Once the route's password was right, a session takes its place.
+        if (context.Request.Cookies.TryGetValue(CookieName(rule.RouteId), out var cookie) && IsValidSession(cookie, rule))
+            return true;
+
         var header = context.Request.Headers.Authorization.ToString();
         if (header.StartsWith("Basic ", StringComparison.OrdinalIgnoreCase))
         {
@@ -113,7 +118,10 @@ public sealed class RouteAccessGate(byte[] key, TimeProvider time)
                 _checked[cacheKey] = ok;
             }
             if (ok)
+            {
+                context.Response.Cookies.Append(CookieName(rule.RouteId), NewSession(rule), CookieOptions(context, rule));
                 return true;
+            }
             await Task.Delay(FailureDelay, context.RequestAborted);
         }
         context.Response.Headers.WWWAuthenticate = $"Basic realm=\"{domain}\", charset=\"UTF-8\"";

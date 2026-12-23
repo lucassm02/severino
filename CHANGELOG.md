@@ -20,6 +20,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The import window has an environment field: imported services and Ingress routes go into it, and names only clash with items of the same environment or of none.
 - The Services tab shows why a source could not be asked, and which services were not found there any more.
 - A service with several ports says which of them is not answering.
+- Request details show the address sent to the target, next to the one the browser asked for, and why a target did not answer.
+- Requests shows a request as soon as it arrives: one that hangs says **waiting**, for how long and on which target, and an open SSE stream shows its status. A client that leaves before the answer shows as 499.
+- HTTPS calls that fail before becoming a request show up in Requests with the reason: HTTPS off in the route or service, a name outside the CA, no route with that name, or a client that refused the certificate.
+- Requests has a search box, a filter by status, and services in the filter by name, next to the routes. **See requests**, in the menu of a route or service, opens it already filtered.
+- gRPC servers without TLS work behind a route with HTTPS and on service ports marked HTTP. Calls without TLS to such a port go straight to it, without rules.
 
 ### Changed
 
@@ -29,9 +34,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - In WSL, services no longer go straight to their target through iptables rules; the agent replaces them. Building the installer now needs Go.
 - Following Docker and Kubernetes, and keeping a port-forward running, no longer start a stopped WSL distro. Severino waits for it and says so.
 - A service counts as answering only when every port of it does, not just the first.
+- The 502 page tells apart a target that is down, one whose HTTPS failed and one that does not speak HTTP.
+- When another program holds a service's port, the message says the name may answer straight from it, without Severino.
+- The route form also suggests a service for MQTT, STOMP and RabbitMQ's TLS port.
 
 ### Fixed
 
+- The path of a request reaches the target as it was written. An encoded slash (`%2F`) arrived as `%252F`, so RabbitMQ's dashboard answered 404 when opening queues and exchanges; `%2B` and `%3A` were changed too.
+- WebSocket and SSE connections with no traffic for 10 minutes were closed. The limit now covers only the wait for the target's answer to start.
+- The Requests filter of a wildcard route matched nothing.
+- An HTTPS call to a service port marked HTTP, with HTTPS off in the service, got an answer that no client understands. The connection now ends at once.
+- Apps with Basic Auth of their own could not be used behind a route with Basic Auth. In the browser, the route's password now opens a session and leaves the header to the app.
 - Switching the environment could leave the DNS entries of the previous one in the hosts file, and took up to 15 seconds to change the routes.
 - A block of the hosts file changed or removed by another program is noticed and written again.
 - A Kubernetes service that changed from NodePort to ClusterIP lost its ports on refresh. It now goes through a port-forward, and importing it again switches it back once it has a direct port.

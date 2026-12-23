@@ -127,6 +127,10 @@ public sealed partial class RoutesViewModel : ListPageViewModel
     [RelayCommand]
     private void ShowDns(string name) => _navigation.Show(AppTab.Dns, name);
 
+    [RelayCommand]
+    private void ShowRequests(RouteItemViewModel item) =>
+        _navigation.Show(AppTab.Requests, (RouteRules.Normalize(item.Domain) ?? item.Domain) + RouteRules.NormalizePath(item.Route.Path));
+
     /// <summary>
     /// A saved HTTPS route outside the CA's coverage needs a new CA. Returns true when it asked,
     /// so the caller does not toast over the answer.

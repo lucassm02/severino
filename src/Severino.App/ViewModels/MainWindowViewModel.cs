@@ -49,6 +49,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
                 _ => null,
             };
             page?.Search = search;
+            if (request.Tab == AppTab.Requests)
+                Requests.ShowOnly(search);
         }
         SelectedTab = (int)request.Tab;
     }

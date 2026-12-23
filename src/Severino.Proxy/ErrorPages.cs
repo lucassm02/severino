@@ -43,14 +43,23 @@ public static class ErrorPages
                 $"<p class=\"lead\">{Format(Strings.Error_NotFoundLead, name)}</p><p>{Html.Encode(Strings.Error_NotFoundText)}</p>{list}");
     }
 
-    public static string BadGateway(string domain, string target) =>
-        Page(Strings.Error_BadGatewayTitle, 502,
-            $"<p class=\"lead\">{Format(Strings.Error_BadGatewayLead, $"<strong>{Html.Encode(domain)}</strong>", $"<code>{Html.Encode(Display(target))}</code>")}</p>" +
-            $"<p>{Html.Encode(Strings.Error_BadGatewayText)}</p>");
+    /// <summary>What went wrong with the target: nobody there, HTTPS that did not go through, or not HTTP at all.</summary>
+    public static string BadGateway(string domain, string target, ForwardFailure failure = ForwardFailure.Down)
+    {
+        var (title, text) = failure switch
+        {
+            ForwardFailure.Tls => (Strings.Error_TlsTitle, Strings.Error_TlsText),
+            ForwardFailure.NotHttp => (Strings.Error_NotHttpTitle, Strings.Error_NotHttpText),
+            _ => (Strings.Error_BadGatewayTitle, Strings.Error_BadGatewayText),
+        };
+        return Page(title, 502,
+            $"<p class=\"lead\">{Format(ForwardFailures.Sentence(failure), $"<strong>{Html.Encode(domain)}</strong>", $"<code>{Html.Encode(Display(target))}</code>")}</p>" +
+            $"<p>{Html.Encode(text)}</p>");
+    }
 
-    public static string GatewayTimeout(string domain, string target) =>
+    public static string GatewayTimeout(string domain, string target, TimeSpan limit) =>
         Page(Strings.Error_TimeoutTitle, 504,
-            $"<p class=\"lead\">{Format(Strings.Error_TimeoutLead, $"<strong>{Html.Encode(domain)}</strong>", $"<code>{Html.Encode(Display(target))}</code>", ProxyConfigMapper.ActivityTimeout.TotalMinutes.ToString("0"))}</p>" +
+            $"<p class=\"lead\">{Format(Strings.Error_TimeoutLead, $"<strong>{Html.Encode(domain)}</strong>", $"<code>{Html.Encode(Display(target))}</code>", Minutes(limit))}</p>" +
             $"<p>{Html.Encode(Strings.Error_TimeoutText)}</p>");
 
     public static string FolderMissing(string domain, string folder) =>
@@ -103,7 +112,9 @@ public static class ErrorPages
     /// <summary>A resource sentence with markup already made for its placeholders; the sentence itself is encoded.</summary>
     private static string Format(string sentence, params object[] markup) => string.Format(Html.Encode(sentence), markup);
 
-    private static string Display(string target) =>
+    internal static string Minutes(TimeSpan limit) => limit.TotalMinutes.ToString("0", System.Globalization.CultureInfo.InvariantCulture);
+
+    internal static string Display(string target) =>
         Uri.TryCreate(target, UriKind.Absolute, out var uri) ? uri.Authority : target;
 
     /// <param name="badge">What the orange badge says; the status by default.</param>

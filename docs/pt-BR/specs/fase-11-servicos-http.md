@@ -38,7 +38,7 @@ O serviço continua com o seu endereço de loopback (`127.77.x.y`) e escutando n
 ## Decisões
 
 - **Sem redirecionar de HTTP para HTTPS nos serviços.** Quem chama um serviço costuma ser outro app, não o navegador; um 307 inesperado quebra clientes. Quem quiser só HTTPS chama `https://`.
-- **Sem marcação automática na importação.** Passar pelo proxy muda o comportamento: o proxy fala HTTP/1.1 e HTTP/2 com TLS, e um gRPC sem TLS (h2c) numa porta marcada deixaria de funcionar. A marca fica com a pessoa.
+- **Sem marcação automática na importação.** Passar pelo proxy muda o comportamento: o proxy fala HTTP/1.1 e HTTP/2 com TLS, e um gRPC sem TLS (h2c) numa porta marcada deixaria de funcionar. A marca fica com a pessoa. *Desde 2026-12-23, o h2c numa porta marcada vai direto ao destino, como túnel, e o gRPC que chega por HTTPS passa pelo proxy.*
 - **WSL** (até a [Fase 12](fase-12-agente-wsl.md), que leva essas chamadas ao proxy do Windows)**.** Na distro, o iptables leva o app direto ao destino, sem passar pelo Windows. Ali as portas HTTP continuam como hoje: sem HTTPS do Severino e sem regras. A seção HTTP do editor diz isso.
 - **Saúde.** O aviso de saúde continua olhando o destino, não o proxy.
 
@@ -54,7 +54,7 @@ A seção **Acesso** do editor da rota escolhe um:
 
 - **Aberta.** Como hoje, o padrão.
 - **Tela de senha do Severino.** Quem abre a rota no navegador vê uma página do Severino com usuário e senha. Acertando, ganha um cookie de sessão da rota e volta para onde ia. O cookie vale 12 horas ou até o navegador fechar, e cai na hora em que a senha muda. Requisições que não são de página (`fetch`, `curl`) sem o cookie recebem 401, sem redirecionar.
-- **Basic Auth.** O proxy responde 401 com `WWW-Authenticate: Basic`, e o navegador pergunta usuário e senha.
+- **Basic Auth.** O proxy responde 401 com `WWW-Authenticate: Basic`, e o navegador pergunta usuário e senha. Acertando, ganha o mesmo cookie de sessão da tela de senha, e o cabeçalho `Authorization` fica livre para o app usar o Basic dele, como o dashboard do RabbitMQ. Sem cookies, como no `curl`, só dá para mandar um dos dois.
 - **Cabeçalho obrigatório.** Só passa quem manda o cabeçalho escolhido com o valor certo, como `X-Api-Key`. O cabeçalho segue para o destino.
 
 ### Critérios de pronto

@@ -134,7 +134,7 @@ Ao clicar em Criar, a rota fica ativa em cerca de um segundo e aparece "meuapp.s
 
 ### Requisições
 
-Log ao vivo com hora, domínio, método, caminho, status e duração. Dá para filtrar por domínio e pausar. Guarda as últimas 1000 linhas em memória.
+Log ao vivo com hora, domínio, método, caminho, status e duração. Dá para buscar, filtrar por rota ou serviço e por status, e pausar. Uma requisição entra quando chega, então uma que trava aparece como "aguardando". Um HTTPS que falha antes de virar requisição aparece com o motivo. "Ver requisições", no menu da rota e do serviço, abre a aba filtrada. Guarda as últimas 1000 linhas em memória.
 
 ### Configurações
 
@@ -197,11 +197,12 @@ O Kestrel escuta em `127.0.0.1` e `[::1]`. Cada rota vira uma `RouteConfig` do Y
 
 Ajustes pensados para dev:
 
-- **Timeout longo.** O `ActivityTimeout` fica em 10 minutos. Um breakpoint no backend segura a requisição, e o padrão de 100 segundos devolveria 504 no meio da depuração.
+- **Timeout longo.** O destino tem 10 minutos para começar a responder. Um breakpoint no backend segura a requisição, e o padrão de 100 segundos devolveria 504 no meio da depuração. Depois que a resposta começa não há limite: WebSocket e SSE podem ficar parados. O gRPC não tem esse limite, porque define os próprios prazos.
+- **Caminho sem alteração.** O destino recebe o caminho como o cliente o escreveu, com `%2F` e tudo. `.` e `..` são resolvidos antes. Se um `%2F` levaria a outra rota do mesmo domínio, vai como `%252F`, para ninguém contornar a senha dela.
 - **Sem limite de corpo.** O limite de tamanho da requisição fica desligado, para permitir uploads grandes.
 - **Host reescrito por padrão.** O Host vai como o do destino, acompanhado de `X-Forwarded-Host/Proto/For`. Isso agrada o Vite e o webpack-dev-server, que bloqueiam Host desconhecido. A opção "Preservar Host original" cobre apps que geram URLs absolutas.
 - **Redirecionamento temporário.** HTTP→HTTPS usa 307, nunca 301, e o proxy nunca envia HSTS. Os dois ficam gravados no navegador e viram dor de cabeça quando você desliga o HTTPS.
-- **Páginas de erro próprias.** Domínio desconhecido mostra um 404 com a lista de rotas. Destino fora do ar mostra um 502 dizendo `meuapp.sev → 127.0.0.1:3000 não respondeu. Seu servidor está rodando?`
+- **Páginas de erro próprias.** Domínio desconhecido mostra um 404 com a lista de rotas. Destino fora do ar mostra um 502 dizendo `meuapp.sev → 127.0.0.1:3000 não respondeu. Seu servidor está rodando?`. HTTPS que falhou e destino que não fala HTTP têm textos próprios.
 - **Proteção contra loop.** O destino não pode ser o próprio proxy.
 
 ### HTTPS

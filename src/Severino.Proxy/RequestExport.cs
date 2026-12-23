@@ -27,9 +27,13 @@ public static class RequestExport
 
     public static string UrlOf(RequestEntry entry) => $"{entry.Scheme}://{entry.Authority}{entry.PathAndQuery}";
 
-    /// <summary>The body to send again: kept whole, or nothing to send. Null when there was one and it was not kept whole.</summary>
+    /// <summary>
+    /// The body to send again: kept whole, or nothing to send. Null when there was one and it was not
+    /// kept whole, or when it may still be on its way.
+    /// </summary>
     private static byte[]? BodyToSend(RequestEntry entry) =>
         entry.Details is not { } details ? null
+        : entry.Duration is null && entry.Method is not ("GET" or "HEAD") ? null
         : details.RequestBody is { Cut: false } body ? body.Bytes
         : details.RequestBytes == 0 ? [] : null;
 
@@ -199,7 +203,8 @@ public static class RequestExport
             SslOptions = new SslClientAuthenticationOptions { RemoteCertificateValidationCallback = (_, _, _, _) => true },
         };
         using var client = new HttpClient(handler) { Timeout = TimeSpan.FromMinutes(2) };
-        using var message = new HttpRequestMessage(new HttpMethod(entry.Method), UrlOf(entry));
+        using var message = new HttpRequestMessage(new HttpMethod(entry.Method),
+            new Uri(UrlOf(entry), new UriCreationOptions { DangerousDisablePathAndQueryCanonicalization = true }));
         var body = BodyToSend(entry)!;
         if (body.Length > 0)
             message.Content = new ByteArrayContent(body);

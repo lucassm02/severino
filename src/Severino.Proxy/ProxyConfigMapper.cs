@@ -1,3 +1,4 @@
+using System.Globalization;
 using Severino.Core.Configuration;
 using Severino.Core.Routes;
 using Yarp.ReverseProxy.Configuration;
@@ -14,8 +15,14 @@ public static class ProxyConfigMapper
     /// <summary>On a service's internal routes: the service's id, for the request log.</summary>
     public const string ServiceKey = "severino.service";
 
-    /// <summary>Long enough to sit on a breakpoint in the backend without a 504.</summary>
-    public static readonly TimeSpan ActivityTimeout = TimeSpan.FromMinutes(10);
+    /// <summary>On a route that takes its path out before forwarding: how many segments that is.</summary>
+    public const string StripKey = "severino.strip";
+
+    /// <summary>
+    /// YARP's own limit for a silent connection, out of the way: it would also cut an idle WebSocket
+    /// or SSE. How long a target may take to answer is <see cref="ProxyServer.AnswerTimeout"/>.
+    /// </summary>
+    public static readonly TimeSpan ActivityTimeout = TimeSpan.FromDays(24);
 
     /// <summary>Enabled routes only; invalid ones and ones that would loop back into the proxy are skipped.</summary>
     public static (IReadOnlyList<RouteConfig> Routes, IReadOnlyList<ClusterConfig> Clusters) Map(IReadOnlyList<RouteEntry> routes, int proxyPort, int? httpsPort = null,
@@ -48,12 +55,16 @@ public static class ProxyConfigMapper
             // The route's own headers.
             transforms.AddRange(HeaderTransforms(route.Rules));
 
+            var metadata = new Dictionary<string, string> { [DomainKey] = domain, [TargetKey] = target.ToString() };
+            if (route.StripPath && path.Length > 0)
+                metadata[StripKey] = path.Count(c => c == '/').ToString(CultureInfo.InvariantCulture);
+
             yarpRoutes.Add(new RouteConfig
             {
                 RouteId = id,
                 ClusterId = id,
                 Match = new RouteMatch { Hosts = [domain], Path = path + "/{**catch-all}" },
-                Metadata = new Dictionary<string, string> { [DomainKey] = domain, [TargetKey] = target.ToString() },
+                Metadata = metadata,
                 Transforms = transforms.Count > 0 ? transforms : null,
             });
 

@@ -117,6 +117,9 @@ Update Severino or move the file:
   <data name="Common_SeeInServices" xml:space="preserve">
     <value>See in Services</value>
   </data>
+  <data name="Common_SeeRequests" xml:space="preserve">
+    <value>See requests</value>
+  </data>
   <data name="Common_SeverinoDoorman" xml:space="preserve">
     <value>Severino, the doorman</value>
   </data>
@@ -708,10 +711,19 @@ Update Severino or move the file:
     <value>Hide until Severino opens again</value>
   </data>
   <data name="Requests_AllDomains" xml:space="preserve">
-    <value>All domains</value>
+    <value>All names</value>
+  </data>
+  <data name="Requests_BodyOpen" xml:space="preserve">
+    <value>Still in progress: the body shows up when it ends.</value>
   </data>
   <data name="Requests_Clear" xml:space="preserve">
     <value>Clear</value>
+  </data>
+  <data name="Requests_ClearFilters" xml:space="preserve">
+    <value>Clear filters</value>
+  </data>
+  <data name="Requests_ClearTip" xml:space="preserve">
+    <value>Empties the list</value>
   </data>
   <data name="Requests_Domain" xml:space="preserve">
     <value>Domain</value>
@@ -726,7 +738,7 @@ Update Severino or move the file:
     <value>No requests</value>
   </data>
   <data name="Requests_FilterName" xml:space="preserve">
-    <value>Filter by domain</value>
+    <value>Filter by route or service</value>
   </data>
   <data name="Requests_FromSeverinoTip" xml:space="preserve">
     <value>Severino's own answer, not your server's</value>
@@ -746,6 +758,9 @@ Update Severino or move the file:
   <data name="Requests_NoneFor" xml:space="preserve">
     <value>No requests for {0} yet.</value>
   </data>
+  <data name="Requests_NoneMatch" xml:space="preserve">
+    <value>Nothing on the list matches the search and the filters.</value>
+  </data>
   <data name="Requests_Open" xml:space="preserve">
     <value>open</value>
   </data>
@@ -755,11 +770,35 @@ Update Severino or move the file:
   <data name="Requests_Pause" xml:space="preserve">
     <value>Pause</value>
   </data>
+  <data name="Requests_Problem" xml:space="preserve">
+    <value>Problem</value>
+  </data>
   <data name="Requests_ProxyDown" xml:space="preserve">
     <value>The proxy is not running. See the bar at the bottom.</value>
   </data>
   <data name="Requests_Resume" xml:space="preserve">
     <value>Resume</value>
+  </data>
+  <data name="Requests_SearchName" xml:space="preserve">
+    <value>Search requests</value>
+  </data>
+  <data name="Requests_SearchPlaceholder" xml:space="preserve">
+    <value>Search path, name or status</value>
+  </data>
+  <data name="Requests_SentAs" xml:space="preserve">
+    <value>Sent as</value>
+  </data>
+  <data name="Requests_StatusAll" xml:space="preserve">
+    <value>Any status</value>
+  </data>
+  <data name="Requests_StatusFailed" xml:space="preserve">
+    <value>With errors</value>
+  </data>
+  <data name="Requests_StatusFilter" xml:space="preserve">
+    <value>Filter by status</value>
+  </data>
+  <data name="Requests_StatusOpen" xml:space="preserve">
+    <value>In progress</value>
   </data>
   <data name="Requests_TcpFailed" xml:space="preserve">
     <value>failed</value>
@@ -2211,6 +2250,9 @@ Add these domains to the proxy exceptions? They go into the same Internet Option
   </data>
   <data name="Requests_Caller" xml:space="preserve">
     <value>Came from</value>
+  </data>
+  <data name="Requests_Waiting" xml:space="preserve">
+    <value>waiting</value>
   </data>
   <data name="Source_Add" xml:space="preserve">
     <value>Add</value>

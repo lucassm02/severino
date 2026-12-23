@@ -14,7 +14,7 @@ Roteiro manual para fechar a Fase 10. Cobre os critérios de pronto do [spec](..
 
 ## Parte 2. Detalhes de uma requisição
 
-Prova os critérios 1 a 7 da parte 2.
+Prova os critérios 1 a 10 da parte 2.
 
 1. **Abrir.** Abra `http://meuapp.sev/` no navegador. Na aba Requisições, clique na linha.
    - Esperado: um painel à direita com **Geral**, **Cabeçalhos** e **Corpo**. Geral mostra hora, status, duração, a rota, para onde foi (`http://localhost:3000/`) e os tamanhos. As colunas Hora e Duração somem da lista enquanto o painel está aberto.
@@ -44,6 +44,20 @@ Prova os critérios 1 a 7 da parte 2.
    - Esperado: as requisições aparecem lá, com cabeçalhos e, nas que tinham, os corpos.
 9. **Só memória.** Saia do Severino e abra de novo.
    - Esperado: o log começa vazio e a captura volta desligada.
+10. **Em andamento.** Num terminal, suba um servidor que nunca responde e crie a rota `lento.sev → localhost:3999`:
+
+    ```powershell
+    node -e "require('http').createServer(() => {}).listen(3999)"
+    ```
+
+    Abra `http://lento.sev/` no navegador.
+    - Esperado: a linha aparece na hora como **aguardando**, com a duração correndo. Fechar a aba do navegador troca para **499**.
+11. **HTTPS que falha.** Com o HTTPS desligado na rota `meuapp.sev`, abra `https://meuapp.sev/`.
+    - Esperado: uma linha **TLS** com **falhou** e "O HTTPS está desligado na rota meuapp.sev". Abrir a linha mostra o motivo inteiro.
+12. **Busca e filtros.** Digite `meuapp 404` na busca, depois escolha **Com erro** no filtro de status.
+    - Esperado: só ficam as linhas que combinam. O botão ao lado dos filtros limpa tudo.
+13. **Ver requisições.** Com um filtro qualquer ligado, vá em Rotas e, no **⋯** da rota, clique em **Ver requisições**. Faça o mesmo num serviço com porta HTTP.
+    - Esperado: a aba abre só com as linhas daquela rota ou serviço, sem o filtro anterior.
 
 ## Parte 7. Avisos de saúde
 

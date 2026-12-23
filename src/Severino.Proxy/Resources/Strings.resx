@@ -54,6 +54,15 @@
   <data name="Error_NotFoundTitle" xml:space="preserve">
     <value>Route not found</value>
   </data>
+  <data name="Error_NotHttpLead" xml:space="preserve">
+    <value>{0} → {1} accepted the connection, but did not answer in HTTP.</value>
+  </data>
+  <data name="Error_NotHttpText" xml:space="preserve">
+    <value>If it is a database or a queue, add it as a service instead of a route. If it only speaks HTTPS, use https:// in the target. If it is a web app, it may have crashed while answering: look at its log.</value>
+  </data>
+  <data name="Error_NotHttpTitle" xml:space="preserve">
+    <value>The target did not answer in HTTP</value>
+  </data>
   <data name="Error_Tagline" xml:space="preserve">
     <value>the doorman for your development domains</value>
   </data>
@@ -65,6 +74,9 @@
   </data>
   <data name="Error_TimeoutTitle" xml:space="preserve">
     <value>Target took too long</value>
+  </data>
+  <data name="Forwarder_AnswersWithoutSeverino" xml:space="preserve">
+    <value>The name may still answer, but straight from that program: without Severino's HTTPS, rules and requests. To go through Severino, give the service another port.</value>
   </data>
   <data name="Forwarder_PortFailed" xml:space="preserve">
     <value>Port {0} did not open on {1}: {2}</value>
@@ -104,6 +116,15 @@
   </data>
   <data name="Error_FileNotFoundText" xml:space="preserve">
     <value>For a single-page app, turn on “Send unknown paths to index.html” in the route of {0}.</value>
+  </data>
+  <data name="Error_TlsLead" xml:space="preserve">
+    <value>{0} → {1} is up, but its HTTPS did not go through.</value>
+  </data>
+  <data name="Error_TlsText" xml:space="preserve">
+    <value>If its certificate is for development, turn on “Ignore the target's invalid certificate”, under Advanced in the route. If the target does not speak HTTPS, use http:// in it.</value>
+  </data>
+  <data name="Error_TlsTitle" xml:space="preserve">
+    <value>HTTPS to the target failed</value>
   </data>
   <data name="Access_LoginTitle" xml:space="preserve">
     <value>Sign in</value>
@@ -146,5 +167,29 @@
   </data>
   <data name="Access_HeaderText" xml:space="preserve">
     <value>Send it with the route&apos;s key, as an API gateway would ask.</value>
+  </data>
+  <data name="Request_ClientLeft" xml:space="preserve">
+    <value>The client closed the connection before the answer.</value>
+  </data>
+  <data name="Tls_NoName" xml:space="preserve">
+    <value>The call came without a name, like https://127.0.0.1: Severino only has certificates for the names of its routes.</value>
+  </data>
+  <data name="Tls_NoRoute" xml:space="preserve">
+    <value>No active route or service has the name {0}.</value>
+  </data>
+  <data name="Tls_NotCovered" xml:space="preserve">
+    <value>There is no certificate for {0}: the local CA does not cover this name. Reissue it in Settings › HTTPS.</value>
+  </data>
+  <data name="Tls_Refused" xml:space="preserve">
+    <value>The client did not accept the certificate, or gave up on the way. Browsers use the Windows CA store; other tools may need the Severino CA added to theirs.</value>
+  </data>
+  <data name="Tls_RouteOff" xml:space="preserve">
+    <value>HTTPS is off in the route {0}. Turn it on in the route, or open it with http://.</value>
+  </data>
+  <data name="Tls_ServiceNoHttp" xml:space="preserve">
+    <value>No port of the service {0} is marked HTTP, so Severino has no HTTPS for it.</value>
+  </data>
+  <data name="Tls_ServiceOff" xml:space="preserve">
+    <value>HTTPS is off in the service {0}. Turn it on in the service, or call it with http://.</value>
   </data>
 </root>

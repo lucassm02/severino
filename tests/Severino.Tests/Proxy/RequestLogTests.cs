@@ -172,7 +172,155 @@ public sealed class RequestLogTests
         Assert.Null(requests.HeldText);
 
         requests.SelectedDomain = new DomainFilter("b.sev", "b.sev");
-        Assert.Equal(["/2"], requests.View.Cast<RequestItemViewModel>().Select(i => i.Path));
+        Assert.Equal(["/2"], Shown(requests));
+    }
+
+    private static IEnumerable<string> Shown(RequestsViewModel requests) => requests.View.Cast<RequestItemViewModel>().Select(i => i.Path);
+
+    private static RequestsViewModel ViewModel(RequestLog log, SeverinoConfig? content = null)
+    {
+        var config = new ConfigService(new ConfigStore(Path.Combine(Path.GetTempPath(), "severino-tests", Guid.NewGuid().ToString("N"))));
+        config.Load();
+        if (content is not null)
+            config.Update(_ => content);
+        return new RequestsViewModel(log, config, new ProxyServer(NullLoggerFactory.Instance));
+    }
+
+    private static RequestEntry Pending(RequestLog log, string path) => log.Add("http", "a.sev", "GET", path, 0, details: new RequestDetails());
+
+    [Fact]
+    public void Search_and_status_narrow_the_list_and_clear_together()
+    {
+        var log = new RequestLog();
+        var requests = ViewModel(log);
+        Add(log, "/pedidos/1");
+        Add(log, "/pedidos/2", status: 500);
+        Add(log, "/clientes", host: "pedidos.sev", status: 404);
+        Add(log, "/login", status: 302);
+        log.AddFailedTls("a.sev", "sem HTTPS", null, null);
+        requests.Poll();
+
+        requests.Search = "PEDIDOS";
+        Assert.Equal(["/clientes", "/pedidos/2", "/pedidos/1"], Shown(requests));
+        requests.Search = "pedidos 500";
+        Assert.Equal(["/pedidos/2"], Shown(requests));
+        requests.Search = "nada disso";
+        Assert.True(requests.IsEmpty);
+        requests.Search = "";
+
+        requests.SelectedStatus = StatusFilter.Every.Single(s => s.Choice == StatusChoice.Failed);
+        Assert.Equal(["sem HTTPS", "/clientes", "/pedidos/2"], Shown(requests));
+        requests.SelectedStatus = StatusFilter.Every.Single(s => s.Choice == StatusChoice.ServerError);
+        Assert.Equal(["/pedidos/2"], Shown(requests));
+        requests.SelectedStatus = StatusFilter.Every.Single(s => s.Choice == StatusChoice.Redirect);
+        Assert.Equal(["/login"], Shown(requests));
+
+        Assert.True(requests.HasFilters);
+        requests.ClearFiltersCommand.Execute(null);
+        Assert.False(requests.HasFilters);
+        Assert.Equal(5, Shown(requests).Count());
+    }
+
+    [Fact]
+    public void A_pending_request_moves_through_the_filters_as_it_is_answered()
+    {
+        var log = new RequestLog();
+        var requests = ViewModel(log);
+        var entry = Pending(log, "/lenta");
+        Add(log, "/rapida");
+        requests.Poll();
+
+        var item = requests.Items.Single(i => i.Path == "/lenta");
+        Assert.True(item.IsWaiting);
+        Assert.Equal("aguardando", item.StatusText);
+        requests.SelectedStatus = StatusFilter.Every.Single(s => s.Choice == StatusChoice.Open);
+        Assert.Equal(["/lenta"], Shown(requests));
+        requests.Selected = item;
+        Assert.DoesNotContain(requests.Details!.General, l => l.Value == "127.0.0.1:3000");
+
+        // The headers of a stream came: it has a status and stays open.
+        entry.Update(200, false, new RequestDetails { Target = "127.0.0.1:3000" }, null);
+        requests.Poll();
+        Assert.Equal("200", item.StatusText);
+        Assert.Equal(["/lenta"], Shown(requests));
+        Assert.Contains(requests.Details!.General, l => l.Value == "127.0.0.1:3000");
+
+        entry.Update(200, false, new RequestDetails(), TimeSpan.FromSeconds(3));
+        requests.Poll();
+        Assert.False(item.IsOpen);
+        Assert.Empty(Shown(requests));
+        Assert.True(requests.IsEmpty);
+    }
+
+    [Fact]
+    public void A_row_answered_with_an_error_enters_the_errors_filter()
+    {
+        var log = new RequestLog();
+        var requests = ViewModel(log);
+        requests.SelectedStatus = StatusFilter.Every.Single(s => s.Choice == StatusChoice.Failed);
+        var entry = Pending(log, "/quebra");
+        requests.Poll();
+        Assert.Empty(Shown(requests));
+
+        entry.Update(500, false, new RequestDetails(), TimeSpan.FromMilliseconds(8));
+        requests.Poll();
+
+        Assert.Equal(["/quebra"], Shown(requests));
+    }
+
+    [Fact]
+    public void See_requests_opens_filtered_by_route_wildcard_path_or_service()
+    {
+        var log = new RequestLog();
+        var requests = ViewModel(log, new SeverinoConfig
+        {
+            Routes =
+            [
+                new RouteEntry { Domain = "meuapp.sev", Target = "http://127.0.0.1:3000" },
+                new RouteEntry { Domain = "meuapp.sev", Path = "/api", Target = "http://127.0.0.1:3001" },
+                new RouteEntry { Domain = "*.meuapp.sev", Target = "http://127.0.0.1:3002" },
+                new RouteEntry { Domain = "admin.meuapp.sev", Target = "http://127.0.0.1:3003" },
+            ],
+            Services = [new ServiceRoute { Names = ["pedidos", "pedidos.loja"], Address = "127.77.0.9" }],
+        });
+        Add(log, "/", host: "meuapp.sev");
+        Add(log, "/api/x", host: "meuapp.sev");
+        Add(log, "/curinga", host: "cliente1.meuapp.sev");
+        Add(log, "/admin", host: "admin.meuapp.sev");
+        Add(log, "/s1", host: "pedidos");
+        Add(log, "/s2", host: "pedidos.loja:8080");
+        requests.Poll();
+        requests.SelectedStatus = StatusFilter.Every.Single(s => s.Choice == StatusChoice.Failed);
+        requests.Search = "outra coisa";
+
+        requests.ShowOnly("meuapp.sev");
+        Assert.Equal(["/api/x", "/"], Shown(requests));
+        requests.ShowOnly("meuapp.sev/api");
+        Assert.Equal(["/api/x"], Shown(requests));
+        // The name with a route of its own is not the wildcard's.
+        requests.ShowOnly("*.meuapp.sev");
+        Assert.Equal(["/curinga"], Shown(requests));
+        requests.ShowOnly("pedidos");
+        Assert.Equal(["/s2", "/s1"], Shown(requests));
+    }
+
+    [Fact]
+    public void A_failed_handshake_is_one_line_with_its_reason_and_browser_retries_do_not_repeat_it()
+    {
+        var log = new RequestLog();
+        log.AddFailedTls("meuapp.sev", "sem HTTPS", null, null);
+        log.AddFailedTls("meuapp.sev", "sem HTTPS", null, null);
+        log.AddFailedTls("outro.sev", "sem HTTPS", null, null);
+        Assert.Equal(2, log.Since(-1).Count);
+
+        var entry = log.Since(-1)[0];
+        var details = new RequestDetailsViewModel(new RequestItemViewModel(entry), "meuapp.sev", bodiesOn: false);
+        Assert.False(details.IsHttp);
+        Assert.False(details.IsTcp);
+        Assert.Contains(details.General, l => l.Value == "sem HTTPS");
+        Assert.False(RequestExport.CanReplay(entry));
+        using var har = System.Text.Json.JsonDocument.Parse(RequestExport.ToHar([entry], "0"));
+        Assert.Equal(0, har.RootElement.GetProperty("log").GetProperty("entries").GetArrayLength());
     }
 }
 
@@ -291,6 +439,49 @@ public sealed class RequestLogProxyTests : IAsyncLifetime
         var again = _log.Since(first.Sequence).Single();
         Assert.Equal(("POST", "/size", 3L), (again.Method, again.PathAndQuery, again.Details!.RequestBytes));
         Assert.Equal("3", System.Text.Encoding.UTF8.GetString(again.Details.ResponseBody!.Bytes));
+    }
+
+    private static async Task Until(Func<bool> condition)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (!condition() && DateTime.UtcNow < deadline)
+            await Task.Delay(20);
+        Assert.True(condition());
+    }
+
+    [Fact]
+    public async Task A_request_that_hangs_is_there_with_its_target_and_ends_as_499_when_the_client_leaves()
+    {
+        using var client = Client();
+        using var giveUp = new CancellationTokenSource();
+        var call = client.GetAsync($"http://meuapp.sev:{_port}/hang", giveUp.Token);
+
+        await Until(() => _log.Since(-1).Count == 1 && _log.Since(-1)[0].Details!.Sent is not null);
+        var entry = _log.Since(-1)[0];
+        Assert.Equal((0, null), (entry.Status, entry.Duration));
+        Assert.Contains($":{_backendPort}/hang", entry.Details!.Sent);
+
+        giveUp.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call);
+        await Until(() => entry.Duration is not null);
+        Assert.Equal((499, false), (entry.Status, entry.FromProxy));
+        Assert.NotNull(entry.Details!.Problem);
+        Assert.Single(_log.Since(-1));
+    }
+
+    [Fact]
+    public async Task An_event_stream_has_its_status_while_it_is_open()
+    {
+        using var client = Client();
+        var response = await client.GetAsync($"http://meuapp.sev:{_port}/events", HttpCompletionOption.ResponseHeadersRead);
+
+        var entry = Assert.Single(_log.Since(-1));
+        Assert.Equal((200, null), (entry.Status, entry.Duration));
+        Assert.Contains(entry.Details!.ResponseHeaders, h => h.Value == "text/event-stream");
+
+        response.Dispose();
+        await Until(() => entry.Duration is not null);
+        Assert.Equal(200, entry.Status);
     }
 
     [Fact]

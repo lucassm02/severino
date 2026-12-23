@@ -20,6 +20,11 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 - A janela de importar tem um campo de ambiente: os serviços e as rotas de Ingress importados vão para ele, e os nomes só conflitam com itens do mesmo ambiente ou sem ambiente.
 - A aba Serviços mostra por que não deu para consultar uma origem e quais serviços não foram mais encontrados nela.
 - Um serviço com várias portas diz qual delas está sem resposta.
+- Os detalhes da requisição mostram o endereço enviado ao destino, ao lado do que o navegador pediu, e por que um destino não respondeu.
+- Requisições mostra uma requisição assim que ela chega: uma que trava aparece como **aguardando**, com há quanto tempo e por qual destino, e um SSE aberto mostra o status. Quem desiste antes da resposta aparece como 499.
+- Chamadas HTTPS que falham antes de virar requisição aparecem em Requisições com o motivo: HTTPS desligado na rota ou no serviço, nome fora da CA, nenhuma rota com o nome, ou um cliente que recusou o certificado.
+- Requisições ganhou busca, filtro por status e os serviços no filtro por nome, junto das rotas. **Ver requisições**, no menu da rota ou do serviço, abre a aba já filtrada.
+- Servidores gRPC sem TLS funcionam atrás de uma rota com HTTPS e em portas de serviço marcadas como HTTP. Chamadas sem TLS a uma porta dessas vão direto a ela, sem as regras.
 
 ### Alterado
 
@@ -29,9 +34,17 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 - No WSL, os serviços não vão mais direto ao destino por regras de iptables; o agente as substitui. Gerar o instalador agora exige o Go.
 - Acompanhar Docker e Kubernetes, e manter um port-forward rodando, não inicia mais uma distro WSL parada. O Severino espera por ela e avisa.
 - Um serviço só conta como respondendo quando todas as portas dele respondem, não só a primeira.
+- A página 502 separa um destino fora do ar, um cujo HTTPS falhou e um que não fala HTTP.
+- Quando outro programa ocupa a porta de um serviço, a mensagem diz que o nome pode responder direto dele, sem o Severino.
+- O formulário de rota também sugere um serviço para MQTT, STOMP e a porta TLS do RabbitMQ.
 
 ### Corrigido
 
+- O caminho da requisição chega ao destino como foi escrito. Uma barra codificada (`%2F`) chegava como `%252F`, e o dashboard do RabbitMQ respondia 404 ao abrir filas e exchanges; `%2B` e `%3A` também eram alterados.
+- Conexões WebSocket e SSE sem tráfego por 10 minutos eram encerradas. O limite agora vale só para a espera até o destino começar a responder.
+- O filtro de Requisições de uma rota curinga não casava com nada.
+- Uma chamada HTTPS a uma porta de serviço marcada como HTTP, com o HTTPS do serviço desligado, recebia uma resposta que nenhum cliente entende. Agora a conexão termina na hora.
+- Apps com Basic Auth próprio não funcionavam atrás de uma rota com Basic Auth. No navegador, a senha da rota agora abre uma sessão e deixa o cabeçalho para o app.
 - Trocar de ambiente podia deixar no arquivo hosts as entradas DNS do ambiente anterior, e levava até 15 segundos para trocar as rotas.
 - Um bloco do arquivo hosts alterado ou removido por outro programa é percebido e escrito de novo.
 - Um serviço do Kubernetes que mudava de NodePort para ClusterIP perdia as portas ao atualizar. Agora ele passa por um port-forward, e importar de novo volta ao acesso direto quando houver porta.

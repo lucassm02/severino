@@ -80,7 +80,7 @@ Com uma rota `meuapp.sev → localhost:3000`.
 20. **Sair.** Abra `http://meuapp.sev/.severino/logout`.
     - Esperado: volta para a tela de senha.
 21. **Basic Auth.** Troque para **Basic Auth** e abra a rota.
-    - Esperado: o navegador pergunta usuário e senha; `curl.exe -u ana:segredo http://meuapp.sev/` responde.
+    - Esperado: o navegador pergunta usuário e senha; `curl.exe -u ana:segredo http://meuapp.sev/` responde. Com um app que tem Basic próprio, como o dashboard do RabbitMQ, dá para entrar nele depois da senha da rota.
 22. **Cabeçalho.** Troque para **Cabeçalho obrigatório**, `X-Api-Key` com `chave-123`.
     - Esperado: `curl.exe -i http://meuapp.sev/` dá 401; `curl.exe -i -H "X-Api-Key: chave-123" http://meuapp.sev/` responde, e o destino recebe o cabeçalho.
 23. **Sem senha em texto.** Abra `%LOCALAPPDATA%\Severino\config.json`.

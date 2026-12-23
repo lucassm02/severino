@@ -1,6 +1,6 @@
 # Análise do Severino 0.7.1: funcionalidades, problemas e próximos passos
 
-**Data:** 2026-12-23. **Status:** proposta, sem decisão tomada. O que for aprovado ganha spec em [specs/](specs/).
+**Data:** 2026-12-23. **Status:** proposta, sem decisão tomada. O que for aprovado ganha spec em [specs/](specs/). Continua em [protocolos e uso diário](analise-protocolos-e-uso.md), já implementada em parte.
 
 Cada achado diz de onde vem:
 
@@ -28,7 +28,7 @@ Ordem recomendada: corrigir os problemas mascarados, fazer o agente e depois ref
 | Ambientes | o mesmo nome em produção e staging, com troca rápida | a importação não conhece ambientes |
 | Projetos | `severino.json` com prévia e reaplicação | só exporta serviços usados por alguma rota |
 | WSL | nomes dos serviços e CA confiável nas distros escolhidas | ver a seção do WSL |
-| Requisições | log, detalhes, curl, repetir, HAR | sem frames de WebSocket |
+| Requisições | log com o que está em andamento e as falhas de HTTPS, busca, filtros, detalhes, curl, repetir, HAR | sem frames de WebSocket |
 | Saúde | aviso na bandeja quando cai e quando volta | testa só a conexão TCP |
 | Outros | PowerShell, backup, atualização, assistente, inglês e português | instalador sem assinatura |
 

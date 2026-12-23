@@ -168,6 +168,7 @@ public sealed class ServiceForwarderTests : IAsyncLifetime
             Assert.Equal(ProxyState.PortInUse, status.State);
             Assert.Equal(Environment.ProcessId, status.Owner?.ProcessId);
             Assert.Equal("svc7", status.Name);
+            Assert.Contains("direto desse programa", status.Detail);
         }
         finally
         {

@@ -6,15 +6,17 @@ using Yarp.ReverseProxy.Model;
 
 namespace Severino.Proxy;
 
-/// <summary>One request that went through the proxy. Only <see cref="Duration"/> changes, when a WebSocket closes.</summary>
+/// <summary>
+/// One request that went through the proxy. It is logged when it arrives, so one that hangs can be
+/// seen, and its status, details and duration follow as they are known.
+/// </summary>
 public sealed class RequestEntry
 {
-    private long _durationTicks = -1;
+    private volatile Progress _progress;
 
     public RequestEntry(long sequence, DateTimeOffset time, string scheme, string authority, string method, string pathAndQuery,
         int status, bool fromProxy, bool isWebSocket, TimeSpan? duration, RequestDetails? details = null, string? caller = null)
     {
-        Details = details;
         Caller = caller;
         Sequence = sequence;
         Time = time;
@@ -23,11 +25,8 @@ public sealed class RequestEntry
         Host = HostString.FromUriComponent(authority).Host;
         Method = method;
         PathAndQuery = pathAndQuery;
-        Status = status;
-        FromProxy = fromProxy;
         IsWebSocket = isWebSocket;
-        if (duration is { } value)
-            _durationTicks = value.Ticks;
+        _progress = new(status, fromProxy, details, duration);
     }
 
     /// <summary>Increasing, unique; the UI asks for everything after the last one it saw.</summary>
@@ -41,30 +40,36 @@ public sealed class RequestEntry
     public string Host { get; }
     public string Method { get; }
     public string PathAndQuery { get; }
-    public int Status { get; }
+
+    /// <summary>0 while there is no answer yet, and for a connection that failed before HTTP.</summary>
+    public int Status => _progress.Status;
 
     /// <summary>Answered by Severino itself: its 404, the 307 to HTTPS, the 502 and 504 pages.</summary>
-    public bool FromProxy { get; }
+    public bool FromProxy => _progress.FromProxy;
 
     public bool IsWebSocket { get; }
 
     /// <summary>Headers, sizes and maybe bodies; null for a service route's TCP connection.</summary>
-    public RequestDetails? Details { get; }
+    public RequestDetails? Details => _progress.Details;
+
+    /// <summary>The scheme of a TLS handshake that failed: there was no request, only its reason.</summary>
+    public const string FailedTls = "tls";
+
+    /// <summary>Changes by reference with every news, so readers know when to look again.</summary>
+    public object Version => _progress;
 
     /// <summary>"WSL (Ubuntu)" when it came from a distro; null for this computer's own apps.</summary>
     public string? Caller { get; }
 
-    /// <summary>Null while a WebSocket is still open.</summary>
-    public TimeSpan? Duration
-    {
-        get
-        {
-            var ticks = Interlocked.Read(ref _durationTicks);
-            return ticks < 0 ? null : TimeSpan.FromTicks(ticks);
-        }
-    }
+    /// <summary>Null until it ends: while the target thinks, a download runs or a WebSocket stays open.</summary>
+    public TimeSpan? Duration => _progress.Duration;
 
-    internal void Close(TimeSpan duration) => Interlocked.Exchange(ref _durationTicks, duration.Ticks);
+    internal void Close(TimeSpan duration) => _progress = _progress with { Duration = duration };
+
+    /// <summary>One writer at a time: the request's own flow.</summary>
+    internal void Update(int status, bool fromProxy, RequestDetails details, TimeSpan? duration) => _progress = new(status, fromProxy, details, duration);
+
+    private sealed record Progress(int Status, bool FromProxy, RequestDetails? Details, TimeSpan? Duration);
 }
 
 /// <summary>
@@ -84,12 +89,19 @@ public sealed class RequestLog
     private static readonly object FromProxyKey = new();
     private static readonly object FolderKey = new();
     private static readonly object RouteKey = new();
+    private static readonly object SentKey = new();
+    private static readonly object ProblemKey = new();
+    private static readonly object UpdateKey = new();
+
+    /// <summary>Browsers try a failed handshake two or three times in a row: one line is enough.</summary>
+    private static readonly TimeSpan SameTlsFailure = TimeSpan.FromSeconds(2);
     private volatile bool _captureBodies;
 
     private readonly Lock _gate = new();
     private readonly RequestEntry?[] _ring = new RequestEntry?[Capacity];
     private readonly TimeProvider _time;
     private long _next;
+    private (string Authority, string Problem, DateTimeOffset Time) _lastTls;
 
     private readonly LocalCallers? _callers;
 
@@ -109,6 +121,17 @@ public sealed class RequestLog
 
     /// <summary>Marks the response as written by Severino rather than the route's server.</summary>
     public static void MarkFromProxy(HttpContext context) => context.Items[FromProxyKey] = true;
+
+    /// <summary>The address the request left with, for the target.</summary>
+    internal static void MarkSent(HttpContext context, Uri address)
+    {
+        context.Items[SentKey] = address.OriginalString;
+        // Now, not with the answer: a request that hangs says who it is waiting for.
+        (context.Items[UpdateKey] as Action)?.Invoke();
+    }
+
+    /// <summary>Why the target did not answer.</summary>
+    internal static void MarkProblem(HttpContext context, string problem) => context.Items[ProblemKey] = problem;
 
     /// <summary>A folder route answered: where the files came from, since YARP did not forward it.</summary>
     public static void MarkFolder(HttpContext context, Guid routeId, string folder)
@@ -152,9 +175,25 @@ public sealed class RequestLog
         }
     }
 
+    /// <summary>A TLS handshake that failed, which no request ever follows: the browser only shows a generic error.</summary>
+    internal void AddFailedTls(string authority, string problem, Guid? routeId, string? caller)
+    {
+        lock (_gate)
+        {
+            var now = _time.GetLocalNow();
+            var again = _lastTls.Authority == authority && _lastTls.Problem == problem && now - _lastTls.Time < SameTlsFailure;
+            _lastTls = (authority, problem, now);
+            if (again)
+                return;
+        }
+        Add(RequestEntry.FailedTls, authority, "TLS", "", 0, duration: TimeSpan.Zero, details: new RequestDetails { Problem = problem, RouteId = routeId }, caller: caller);
+    }
+
+    internal string? CallerOf(System.Net.EndPoint? remote) => _callers?.Of(remote);
+
     /// <summary>
-    /// Records every request once it is answered. WebSockets are recorded when the upgrade is
-    /// answered and closed when the connection ends.
+    /// Records every request as it arrives, and again when it is forwarded, answered and over. A
+    /// WebSocket is over when its connection ends.
     /// </summary>
     internal async Task RecordAsync(HttpContext context, Func<Task> next)
     {
@@ -162,16 +201,7 @@ public sealed class RequestLog
         var request = context.Request;
         var caller = _callers?.Of(context.Connection.RemoteIpAddress, context.Connection.RemotePort);
         var (requestHeaders, requestCut) = Headers(request.Headers);
-        RequestEntry? socket = null;
         var isWebSocket = IsWebSocket(context);
-        if (isWebSocket)
-        {
-            context.Response.OnStarting(() =>
-            {
-                socket = Record(webSocket: true, duration: null, null, null);
-                return Task.CompletedTask;
-            });
-        }
 
         // Both bodies go through a tap that counts them and, when asked, keeps the first bytes.
         // A WebSocket's bytes are not a body: it is left alone.
@@ -189,9 +219,26 @@ public sealed class RequestLog
             context.Features.Set<IHttpResponseBodyFeature>(tapped);
         }
 
+        var entry = Add(request.Scheme, request.Host.Value ?? "", request.Method, ForwardAddress.PathAndQuery(request), 0,
+            isWebSocket: isWebSocket, details: Details(over: false), caller: caller);
+        var answered = false;
+        context.Items[UpdateKey] = () => Update(null);
+        context.Response.OnStarting(() =>
+        {
+            answered = true;
+            Update(null);
+            return Task.CompletedTask;
+        });
+
         try
         {
             await next();
+            // Nobody answered and nobody is waiting any more: the client left first.
+            if (!context.Response.HasStarted && context.RequestAborted.IsCancellationRequested)
+            {
+                context.Response.StatusCode = StatusCodes.Status499ClientClosedRequest;
+                context.Items[ProblemKey] = Resources.Strings.Request_ClientLeft;
+            }
             if (tapped is not null)
                 await tapped.CompleteAsync();
         }
@@ -207,14 +254,15 @@ public sealed class RequestLog
                 request.Body = originalBody;
                 context.Features.Set(originalResponse);
             }
-            var elapsed = Stopwatch.GetElapsedTime(started);
-            if (socket is not null)
-                socket.Close(elapsed);
-            else
-                Record(isWebSocket, duration: elapsed, requestTap, responseTap);
+            answered = true;
+            Update(Stopwatch.GetElapsedTime(started));
         }
 
-        RequestEntry Record(bool webSocket, TimeSpan? duration, TapStream? sent, TapStream? received)
+        void Update(TimeSpan? duration) =>
+            entry.Update(answered ? context.Response.StatusCode : 0, context.Items.ContainsKey(FromProxyKey), Details(over: duration is not null), duration);
+
+        // The bodies only when it is over: until then another thread may be writing to them.
+        RequestDetails Details(bool over)
         {
             var (responseHeaders, responseCut) = Headers(context.Response.Headers);
             var proxied = context.Features.Get<IReverseProxyFeature>();
@@ -222,20 +270,20 @@ public sealed class RequestLog
             var routeConfig = proxied?.Route.Config;
             var routeId = (routeConfig?.Metadata?.GetValueOrDefault(ProxyConfigMapper.ServiceKey) ?? routeConfig?.RouteId) is { } id
                 && Guid.TryParseExact(id, "N", out var guid) ? guid : (Guid?)null;
-            var details = new RequestDetails
+            return new RequestDetails
             {
                 RequestHeaders = requestHeaders,
                 ResponseHeaders = responseHeaders,
                 HeadersCut = requestCut || responseCut,
                 Target = proxied?.ProxiedDestination?.Model.Config.Address ?? context.Items[FolderKey] as string,
+                Sent = context.Items[SentKey] as string,
+                Problem = context.Items[ProblemKey] as string,
                 RouteId = routeId ?? context.Items[RouteKey] as Guid?,
-                RequestBytes = sent?.Count ?? request.ContentLength ?? 0,
-                ResponseBytes = received?.Count ?? 0,
-                RequestBody = Body(sent),
-                ResponseBody = CapturedBodies.IsText(context.Response.ContentType) ? Body(received) : null,
+                RequestBytes = requestTap?.Count ?? request.ContentLength ?? 0,
+                ResponseBytes = responseTap?.Count ?? 0,
+                RequestBody = over ? Body(requestTap) : null,
+                ResponseBody = over && CapturedBodies.IsText(context.Response.ContentType) ? Body(responseTap) : null,
             };
-            return Add(request.Scheme, request.Host.Value ?? "", request.Method, request.Path.ToUriComponent() + request.QueryString.ToUriComponent(),
-                context.Response.StatusCode, context.Items.ContainsKey(FromProxyKey), webSocket, duration, details, caller);
         }
     }
 

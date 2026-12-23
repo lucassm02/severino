@@ -20,6 +20,12 @@ public sealed record RequestDetails
     /// <summary>The server the request went to, e.g. "http://localhost:3000/"; null when Severino answered.</summary>
     public string? Target { get; init; }
 
+    /// <summary>The whole address the server was asked for, as it went out; null when nothing was forwarded.</summary>
+    public string? Sent { get; init; }
+
+    /// <summary>Why the server did not answer, in a sentence; null when it did.</summary>
+    public string? Problem { get; init; }
+
     public Guid? RouteId { get; init; }
 
     public long RequestBytes { get; init; }

@@ -10,16 +10,20 @@ public static class KnownPorts
     {
         [1433] = "SQL Server",
         [1521] = "Oracle",
+        [1883] = "MQTT",
         [2181] = "ZooKeeper",
         [3306] = "MySQL",
         [4222] = "NATS",
         [5432] = "PostgreSQL",
+        [5671] = "RabbitMQ",
         [5672] = "RabbitMQ",
         [6379] = "Redis",
+        [8883] = "MQTT",
         [9042] = "Cassandra",
         [9092] = "Kafka",
         [11211] = "Memcached",
         [27017] = "MongoDB",
+        [61613] = "STOMP",
     };
 
     /// <summary>"PostgreSQL" for 5432; null for a port that may well be a web app.</summary>
