@@ -123,12 +123,25 @@ public sealed class UpdateTests : IDisposable
     public void ShouldOffer_respects_the_skipped_version()
     {
         var release = UpdateChecker.Parse(JsonDocument.Parse(Release("v0.5.0")));
-        var current = new Version(0, 4, 0);
+        var http = new HttpClient();
+        var current = new UpdateChecker(http, new Version(0, 4, 0));
 
         Assert.True(UpdatePolicy.ShouldOffer(release, current, ""));
         Assert.False(UpdatePolicy.ShouldOffer(release, current, "0.5.0"));
         Assert.True(UpdatePolicy.ShouldOffer(release, current, "0.4.5"));
-        Assert.False(UpdatePolicy.ShouldOffer(release, new Version(0, 5, 0), ""));
+        Assert.False(UpdatePolicy.ShouldOffer(release, new UpdateChecker(http, new Version(0, 5, 0)), ""));
+        Assert.True(UpdatePolicy.ShouldOffer(release, new UpdateChecker(http, new Version(0, 5, 0), candidate: true), ""));
+        Assert.False(UpdatePolicy.ShouldOffer(release, new UpdateChecker(http, new Version(0, 6, 0), candidate: true), ""));
+    }
+
+    [Theory]
+    [InlineData("0.9.0", "0.9.0", false)]
+    [InlineData("0.9.0+abc-123", "0.9.0", false)]
+    [InlineData("0.9.0-rc.1+abc123", "0.9.0-rc.1", true)]
+    public void The_running_version_says_whether_it_is_a_candidate(string informational, string shown, bool candidate)
+    {
+        Assert.Equal(shown, UpdateChecker.DisplayVersion(informational));
+        Assert.Equal(candidate, UpdateChecker.IsCandidate(informational));
     }
 
     [Fact]

@@ -19,7 +19,9 @@ AppVersion={#AppVersion}
 AppVerName=Severino {#AppVersion}
 AppPublisher=Severino
 AppPublisherURL=https://github.com/lucassm02/severino
-VersionInfoVersion={#AppVersion}
+; Numbers only: "0.9.0-rc.1" is 0.9.0 here.
+#define Dash Pos("-", AppVersion)
+VersionInfoVersion={#Dash > 0 ? Copy(AppVersion, 1, Dash - 1) : AppVersion}
 ; Under Program Files on purpose: the Helper runs as SYSTEM, and a folder the user can write to
 ; would let any program of theirs replace it.
 DefaultDirName={autopf}\Severino

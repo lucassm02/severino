@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Net.Http;
+using System.Reflection;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -36,12 +37,17 @@ public sealed partial class UpdatesViewModel : ObservableObject
         _tray = tray;
         _shell = shell;
         _logger = logger;
-        _checker = new UpdateChecker(Http, typeof(UpdatesViewModel).Assembly.GetName().Version ?? new Version(0, 0, 0));
+        var assembly = typeof(UpdatesViewModel).Assembly;
+        var version = assembly.GetName().Version ?? new Version(0, 0, 0);
+        var full = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? version.ToString(3);
+        _checker = new UpdateChecker(Http, version, UpdateChecker.IsCandidate(full));
+        CurrentVersion = UpdateChecker.DisplayVersion(full);
         AutoCheck = config.Current.Settings.CheckForUpdates;
         UpdateLastCheckText();
     }
 
-    public string CurrentVersion => _checker.Current.ToString(3);
+    /// <summary>"0.9.0", or "0.9.0-rc.1" in a release candidate.</summary>
+    public string CurrentVersion { get; }
 
     /// <summary>A newer release the person has not skipped; null when there is none.</summary>
     [ObservableProperty]
@@ -145,7 +151,7 @@ public sealed partial class UpdatesViewModel : ObservableObject
     {
         var newer = _checker.IsNewer(latest);
         // Someone who asks sees a skipped version again; the automatic check respects the skip.
-        Available = newer && (manual || UpdatePolicy.ShouldOffer(latest, _checker.Current, _config.Current.State.SkippedVersion))
+        Available = newer && (manual || UpdatePolicy.ShouldOffer(latest, _checker, _config.Current.State.SkippedVersion))
             ? latest
             : null;
         StatusText = Describe(Available);

@@ -1,6 +1,7 @@
 # Makes a new version: picks the next number from the last v* tag (the first release takes the
 # version in Directory.Build.props), runs the tests, builds the installer and publishes a GitHub
-# release with it attached. Started by hand in Actions › Release.
+# release with it attached. A candidate (0.9.0-rc.1) comes out as a pre-release: the site and the
+# app's update notice stay on the last final version. Started by hand in Actions › Release.
 name: Release
 
 on:
@@ -11,6 +12,10 @@ on:
         type: choice
         options: [patch, minor, major]
         default: minor
+      candidate:
+        description: "Release candidate: X.Y.Z-rc.N, as a pre-release"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -40,7 +45,8 @@ jobs:
         id: version
         shell: pwsh
         run: |
-          $last = git tag --list 'v*' --sort=-v:refname | Select-Object -First 1
+          # Candidates do not count: 0.9.0 comes after 0.8.0, whatever 0.9.0-rc.N there are.
+          $last = git tag --list 'v*' --sort=-v:refname | Where-Object { $_ -match '^v\d+\.\d+\.\d+$' } | Select-Object -First 1
           if ($last) {
             $current = [version]$last.TrimStart('v')
             $next = switch ('${{ inputs.bump }}') {
@@ -50,7 +56,11 @@ jobs:
             }
           } else {
             # The first release is the version in Directory.Build.props, as it is.
-            $next = (dotnet msbuild src/Severino.App/Severino.App.csproj -getProperty:Version).Trim()
+            $next = (dotnet msbuild src/Severino.App/Severino.App.csproj -getProperty:Version).Trim() -replace '-.*$'
+          }
+          if ('${{ inputs.candidate }}' -eq 'true') {
+            $candidates = @(git tag --list "v$next-rc.*" | ForEach-Object { [int]($_ -replace '^.*-rc\.') })
+            $next += "-rc.$(1 + ($candidates | Measure-Object -Maximum).Maximum)"
           }
           if (git tag --list "v$next") { throw "Tag v$next already exists." }
           "version=$next" >> $env:GITHUB_OUTPUT
@@ -76,6 +86,7 @@ jobs:
         run: |
           $version = '${{ steps.version.outputs.version }}'
           $release = @("v$version", "artifacts/installer/Severino-Setup-$version.exe", '--target', $env:GITHUB_SHA, '--title', "Severino $version")
+          if ($version -match '-') { $release += '--prerelease', '--latest=false' }
           # The notes are the version's section of both changelogs, English first, then Portuguese;
           # without an English section, GitHub's generated notes.
           function Section($path) {

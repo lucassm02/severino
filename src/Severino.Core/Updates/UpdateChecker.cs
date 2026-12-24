@@ -10,7 +10,8 @@ public sealed record ReleaseInfo(Version Version, string Tag, Uri Page, ReleaseI
 public sealed record ReleaseInstaller(string Name, Uri Url, long Size, string? Sha256);
 
 /// <summary>Asks GitHub for the latest release. Drafts and pre-releases never come back from that endpoint.</summary>
-public sealed class UpdateChecker(HttpClient http, Version current)
+/// <param name="candidate">The running app is a release candidate of <paramref name="current"/>, so the final one is newer.</param>
+public sealed class UpdateChecker(HttpClient http, Version current, bool candidate = false)
 {
     public static readonly Uri LatestRelease = new("https://api.github.com/repos/lucassm02/severino/releases/latest");
 
@@ -30,7 +31,12 @@ public sealed class UpdateChecker(HttpClient http, Version current)
     }
 
     /// <summary>True when <paramref name="release"/> is newer than the running app.</summary>
-    public bool IsNewer(ReleaseInfo release) => release.Version > Current;
+    public bool IsNewer(ReleaseInfo release) => release.Version > Current || (candidate && release.Version == Current);
+
+    /// <summary>"0.9.0-rc.1+abc123", as the build writes it, to "0.9.0-rc.1".</summary>
+    public static string DisplayVersion(string informational) => informational.Split('+')[0];
+
+    public static bool IsCandidate(string informational) => DisplayVersion(informational).Contains('-');
 
     public static ReleaseInfo Parse(JsonDocument document)
     {
