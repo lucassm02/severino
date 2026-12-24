@@ -141,6 +141,9 @@ public sealed partial class DnsViewModel : ListPageViewModel
     private void ShowServices(DnsRowViewModel row) => _navigation?.Show(AppTab.Services, row.Name);
 
     [RelayCommand]
+    private void Test(DnsRowViewModel row) => _dialogs.TestAddress(row.Name.StartsWith("*.", StringComparison.Ordinal) ? Strings.Browser_WildcardSample + row.Name[1..] : row.Name);
+
+    [RelayCommand]
     private void CopyName(DnsRowViewModel row)
     {
         Clipboard.SetText(row.Name);

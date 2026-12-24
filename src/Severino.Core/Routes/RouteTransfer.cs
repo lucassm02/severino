@@ -44,6 +44,7 @@ public sealed record ExportedRoute
     public bool StripPath { get; set; }
     public string Group { get; set; } = "";
     public bool NotifyHealth { get; set; }
+    public string HealthPath { get; set; } = "";
     public TrafficRules Rules { get; set; } = new();
 
     /// <summary>Mode, user and hashes; the password itself never goes in a file.</summary>
@@ -83,6 +84,7 @@ public static class RouteTransfer
                 StripPath = r.StripPath,
                 Group = r.Group,
                 NotifyHealth = r.NotifyHealth,
+                HealthPath = r.HealthPath,
                 Rules = r.Rules,
                 Access = r.Access,
                 SpaFallback = r.SpaFallback,
@@ -135,6 +137,7 @@ public static class RouteTransfer
         StripPath = exported.StripPath,
         Group = (exported.Group ?? "").Trim(),
         NotifyHealth = exported.NotifyHealth,
+        HealthPath = (exported.HealthPath ?? "").Trim(),
         Rules = exported.Rules ?? new(),
         Access = exported.Access ?? new(),
         SpaFallback = exported.SpaFallback,

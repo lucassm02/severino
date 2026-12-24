@@ -1,5 +1,9 @@
 using System.Net;
 using System.Net.Sockets;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
 using Severino.Core.Configuration;
 using Severino.Proxy;
 
@@ -39,6 +43,8 @@ public sealed class HealthMonitorTests
             var route = new RouteEntry { Domain = "a.sev", Target = $"http://localhost:{((IPEndPoint)listener.LocalEndpoint).Port}" };
             await using var monitor = new HealthMonitor(TimeSpan.FromMilliseconds(100));
             monitor.Update([route]);
+            // More than one try: on a busy machine the first may not fit in its second.
+            monitor.Start();
 
             await WaitUntil(() => monitor.IsUp(route.Id) == true);
         }
@@ -124,6 +130,72 @@ public sealed class HealthMonitorTests
         monitor.Update([], [service]);
 
         await WaitUntil(() => monitor.IsUp(service.Id) == true);
+    }
+
+    [Fact]
+    public async Task Errors_in_the_traffic_put_the_target_in_trouble_until_a_good_answer()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var route = new RouteEntry { Domain = "a.sev", Target = $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}" };
+        await using var monitor = new HealthMonitor(TimeSpan.FromHours(1));
+        monitor.Update([route]);
+        await WaitUntil(() => monitor.IsUp(route.Id) == true);
+        var changes = 0;
+        monitor.Changed += (_, _) => changes++;
+
+        monitor.Answered(route.Id, 500);
+        monitor.Answered(route.Id, 200);
+        monitor.Answered(route.Id, 500);
+        monitor.Answered(route.Id, 503);
+        Assert.Null(monitor.Trouble(route.Id));
+        monitor.Answered(route.Id, 502);
+        Assert.Equal(new TargetTrouble(502, null), monitor.Trouble(route.Id));
+        Assert.True(monitor.IsUp(route.Id));
+        monitor.Answered(route.Id, 502);
+        Assert.Equal(1, changes);
+
+        // The same route saved again keeps it; another target starts clean.
+        monitor.Update([route with { Notes = "x" }]);
+        Assert.NotNull(monitor.Trouble(route.Id));
+        monitor.Answered(route.Id, 404);
+        Assert.Null(monitor.Trouble(route.Id));
+        Assert.Equal(2, changes);
+        for (var i = 0; i < 3; i++)
+            monitor.Answered(route.Id, 500);
+        monitor.Update([route with { Target = "http://127.0.0.1:1" }]);
+        Assert.Null(monitor.Trouble(route.Id));
+    }
+
+    [Fact]
+    public async Task A_health_path_decides_instead_of_the_traffic()
+    {
+        var status = 503;
+        string? asked = null;
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.ConfigureKestrel(k => k.Listen(IPAddress.Loopback, 0));
+        await using var app = builder.Build();
+        app.MapFallback("{**all}", (HttpContext c) =>
+        {
+            asked = $"{c.Request.Host} {c.Request.Path}{c.Request.QueryString}";
+            c.Response.StatusCode = status;
+        });
+        await app.StartAsync();
+        var route = new RouteEntry { Domain = "a.sev", Target = $"http://localhost:{TestBackend.PortOf(app)}/v1", HealthPath = "/health?a=1", HostHeader = "api.empresa.com" };
+        await using var monitor = new HealthMonitor(TimeSpan.FromMilliseconds(100));
+        monitor.Update([route]);
+        monitor.Start();
+
+        await WaitUntil(() => monitor.IsUp(route.Id) == false);
+        Assert.Equal(new TargetTrouble(503, "/health?a=1"), monitor.Trouble(route.Id));
+        Assert.Equal("api.empresa.com /health?a=1", asked);
+
+        status = 302;
+        await WaitUntil(() => monitor.IsUp(route.Id) == true);
+        for (var i = 0; i < 5; i++)
+            monitor.Answered(route.Id, 500);
+        Assert.Null(monitor.Trouble(route.Id));
     }
 
     private static ServiceRoute Service(bool forwarded, params (int Port, TcpListener Target)[] ports) => new()

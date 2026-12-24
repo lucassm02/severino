@@ -22,6 +22,9 @@ public sealed class ConfigService(ConfigStore store)
         return result;
     }
 
+    /// <summary>The config as it was before each of the last changes, newest first.</summary>
+    public IReadOnlyList<ConfigBackup> Backups() => store.Backups();
+
     public SeverinoConfig Update(Func<SeverinoConfig, SeverinoConfig> change)
     {
         SeverinoConfig updated;
@@ -30,7 +33,8 @@ public sealed class ConfigService(ConfigStore store)
             updated = Environments.Settle(_current, change(_current));
             if (updated == _current)
                 return updated;
-            store.Save(updated);
+            // What the app notes about itself is not worth a copy: it would push out the ones that are.
+            store.Save(updated, backUp: updated with { State = _current.State } != _current);
             _current = updated;
         }
         Changed?.Invoke(this, updated);

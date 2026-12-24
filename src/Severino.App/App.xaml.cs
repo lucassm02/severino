@@ -297,6 +297,7 @@ public partial class App : Application
         services.AddSingleton(sp => new SystemProxy(sp.GetRequiredService<ConfigService>(), sp.GetRequiredService<TldDirectory>()));
         services.AddSingleton<TrayService>();
         services.AddSingleton<HealthNotifier>();
+        services.AddSingleton<AddressTests>();
         services.AddSingleton<DialogService>();
         services.AddSingleton<HttpsService>();
         services.AddSingleton<Navigation>();

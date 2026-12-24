@@ -1,6 +1,7 @@
 using System.Windows;
 using Severino.App.Resources;
 using Severino.App.Tray;
+using Severino.App.ViewModels;
 using Severino.Core.Configuration;
 using Severino.Core.Routes;
 using Severino.Proxy;
@@ -54,7 +55,7 @@ public sealed class HealthNotifier(ConfigService config, HealthMonitor health, P
             Application.Current?.Dispatcher.BeginInvoke(() => Show(items, falling));
     }
 
-    private sealed record Watch(string Name, string Target, AppTab Tab, string Search);
+    private sealed record Watch(string Name, string Target, AppTab Tab, string Search, TargetTrouble? Trouble = null);
 
     /// <summary>The route or service behind <paramref name="id"/>, when it asked for notices and is on.</summary>
     private Watch? Watched(SeverinoConfig current, Guid id)
@@ -64,7 +65,7 @@ public sealed class HealthNotifier(ConfigService config, HealthMonitor health, P
         if (current.Routes.FirstOrDefault(r => r.Id == id) is { Enabled: true, NotifyHealth: true } route)
         {
             var target = RouteRules.FolderOf(route.Target) ?? (RouteRules.TryParseTarget(route.Target, out var uri, out _) ? uri.Authority : route.Target);
-            return new(route.Domain + route.Path, target, AppTab.Routes, route.Domain);
+            return new(route.Domain + route.Path, target, AppTab.Routes, route.Domain, health.Trouble(id));
         }
         if (current.Services.FirstOrDefault(s => s.Id == id) is { Enabled: true, NotifyHealth: true, Names.Count: > 0, Ports.Count: > 0 } service)
         {
@@ -82,8 +83,10 @@ public sealed class HealthNotifier(ConfigService config, HealthMonitor health, P
         if (items.Count == 1)
         {
             var item = items[0];
-            title = string.Format(falling ? Strings.Health_DownOne : Strings.Health_BackOne, item.Name);
-            message = string.Format(falling ? Strings.Health_DownOneText : Strings.Health_BackOneText, item.Target, (int)Grace.TotalSeconds);
+            // Down with the port open: the health path answered with an error, or not at all.
+            title = string.Format(!falling ? Strings.Health_BackOne : item.Trouble is null ? Strings.Health_DownOne : Strings.Health_FailingOne, item.Name);
+            message = falling && item.Trouble is { } trouble ? string.Format(Strings.Health_FailingOneText, item.Target, HealthWords.Text(trouble))
+                : string.Format(falling ? Strings.Health_DownOneText : Strings.Health_BackOneText, item.Target, (int)Grace.TotalSeconds);
         }
         else
         {

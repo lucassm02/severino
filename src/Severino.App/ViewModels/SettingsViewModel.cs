@@ -35,11 +35,13 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly SystemCleanup _cleanup;
     private readonly Lazy<ShellService> _shell;
     private readonly Func<FirstRunViewModel> _firstRun;
+    private readonly DialogService? _dialogs;
 
     public SettingsViewModel(ConfigService config, ThemeService themes, HttpsService https, Backup backup,
         AutoStart autoStart, SystemCleanup cleanup, Lazy<ShellService> shell, Func<FirstRunViewModel> firstRun,
-        WslCallers wsl, ServiceDiscovery discovery, UpdatesViewModel updates, Severino.Core.Dns.DnsSync? dnsSync = null, ProjectsViewModel? projects = null, WslTrust? trust = null)
+        WslCallers wsl, ServiceDiscovery discovery, UpdatesViewModel updates, Severino.Core.Dns.DnsSync? dnsSync = null, ProjectsViewModel? projects = null, WslTrust? trust = null, DialogService? dialogs = null)
     {
+        _dialogs = dialogs;
         Projects = projects;
         _trust = trust;
         Updates = updates;
@@ -395,6 +397,20 @@ public sealed partial class SettingsViewModel : ObservableObject
 
         await DialogService.ShowInfoAsync(Strings.Settings_ImportBackup, DescribeImport(result));
         await OfferReissueAsync(result.Routes.Added);
+    }
+
+    [RelayCommand]
+    private void TestAddress() => _dialogs?.TestAddress();
+
+    /// <summary>"Versões anteriores": goes back to a copy of the routes, services and DNS entries.</summary>
+    [RelayCommand]
+    private async Task RestoreAsync()
+    {
+        if (_dialogs?.Restore() is { } restored)
+        {
+            await DialogService.ShowInfoAsync(Strings.Restore_Title, Strings.Restore_Done);
+            await OfferReissueAsync(restored.Copy.Routes);
+        }
     }
 
     /// <summary>The summary after an import: what came in, what was already here, what was refused.</summary>

@@ -231,6 +231,7 @@
                                                                 <MenuItem Header="{x:Static res:Strings.Routes_OpenInBrowser}" Command="{Binding Data.OpenCommand, Source={StaticResource Root}}" CommandParameter="{Binding}" />
                                                                 <MenuItem Header="{x:Static res:Strings.Routes_CopyUrl}" Command="{Binding Data.CopyUrlCommand, Source={StaticResource Root}}" CommandParameter="{Binding}" />
                                                                 <MenuItem Header="{x:Static res:Strings.Common_SeeRequests}" Command="{Binding Data.ShowRequestsCommand, Source={StaticResource Root}}" CommandParameter="{Binding}" />
+                                                                <MenuItem Header="{x:Static res:Strings.AddressTest_Menu}" Command="{Binding Data.TestCommand, Source={StaticResource Root}}" CommandParameter="{Binding}" />
                                                                 <Separator />
                                                                 <MenuItem Header="{x:Static res:Strings.Common_Edit}" Command="{Binding Data.EditCommand, Source={StaticResource Root}}" CommandParameter="{Binding}" />
                                                                 <MenuItem Header="{x:Static res:Strings.Common_Duplicate}" Command="{Binding Data.DuplicateCommand, Source={StaticResource Root}}" CommandParameter="{Binding}" />

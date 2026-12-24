@@ -10,16 +10,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Route health also looks at the answers: three server errors in a row show the route as **Answering with error 500** instead of green. HTTP ports of services too.
+- Routes can have a health path, like `/health`, in **Advanced**: Severino asks the target for it every 5 seconds, and the tray notice covers it.
+- **Test an address**, in the menu of routes, services and DNS entries and in Settings › Maintenance: follows the name, the IP, the port, the certificate, the target and the answer, and says where it stops and what to do.
+- **Previous versions**, in Settings › Maintenance: goes back to how routes, services and DNS entries were before a change, showing first what returns, leaves or changes.
+- Target path has a field of its own, in **Advanced**, and shows in the list.
 - Routes can send the target a Host written by hand, for an Ingress or a server that chooses the site by name. It sits with the other two choices, the target's and the original, in **Advanced › Host sent to the target**.
 - Apps on a route that takes its path out get `X-Forwarded-Prefix`, which many frameworks use to build links.
 - Request details show the redirects, cookies and HSTS as the app sent them, when Severino changed them.
 
 ### Changed
 
+- Severino keeps the last 20 copies of its settings, and the last one of each day for two weeks. It kept 5, and the daily update check used one up.
 - The browser no longer gets the HSTS an app sends: it would keep forcing HTTPS after you turn it off. A header rule can still send it.
 
 ### Fixed
 
+- Editing a route no longer drops the path of its target, as in `http://localhost:3000/v1`.
 - Redirects with the app's own address, like `http://localhost:3000/login`, keep the browser on the route, over HTTPS too. On a route that takes its path out, the path comes back.
 - Cookies for `localhost` or another domain, which the browser refused, are now accepted, and their path follows the route's.
 - Header rules for `X-Forwarded-*` work: they were overwritten.

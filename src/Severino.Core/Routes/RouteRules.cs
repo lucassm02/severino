@@ -5,9 +5,9 @@ using Severino.Core.Resources;
 
 namespace Severino.Core.Routes;
 
-public sealed record RouteErrors(string? Domain, string? Target, string? Path = null, string? Rules = null, string? Access = null, string? Host = null)
+public sealed record RouteErrors(string? Domain, string? Target, string? Path = null, string? Rules = null, string? Access = null, string? Host = null, string? Health = null)
 {
-    public bool IsValid => Domain is null && Target is null && Path is null && Rules is null && Access is null && Host is null;
+    public bool IsValid => Domain is null && Target is null && Path is null && Rules is null && Access is null && Host is null && Health is null;
 }
 
 /// <summary>Validation shared by the route form and the proxy.</summary>
@@ -45,7 +45,22 @@ public static class RouteRules
             targetError = Strings.Route_Loop;
 
         return new RouteErrors(domainError, targetError, pathError, ValidateRules(route.Rules), ValidateAccess(route.Access),
-            string.IsNullOrWhiteSpace(route.HostHeader) || NormalizeHostHeader(route.HostHeader) is not null ? null : Strings.Route_BadHost);
+            string.IsNullOrWhiteSpace(route.HostHeader) || NormalizeHostHeader(route.HostHeader) is not null ? null : Strings.Route_BadHost,
+            NormalizeHealthPath(route.HealthPath) is not null ? null : Strings.Route_BadHealthPath);
+    }
+
+    /// <summary>
+    /// The path the health check asks the target for, from its root: "health" becomes "/health", and
+    /// a query may follow. Empty for none; null when it cannot be one.
+    /// </summary>
+    public static string? NormalizeHealthPath(string? path)
+    {
+        var value = (path ?? "").Trim();
+        if (value.Length == 0)
+            return "";
+        if (value.Contains("://", StringComparison.Ordinal) || value.Any(c => c is '#' or '\\' || char.IsWhiteSpace(c) || char.IsControl(c)))
+            return null;
+        return "/" + value.TrimStart('/');
     }
 
     /// <summary>The first reason the access cannot be used, or null. Secrets come already hashed.</summary>

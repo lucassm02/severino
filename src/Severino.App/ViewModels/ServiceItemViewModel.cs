@@ -4,6 +4,7 @@ using Severino.App.Resources;
 using Severino.Core.Configuration;
 using Severino.Core.Discovery;
 using Severino.Core.Routes;
+using Severino.Proxy;
 
 namespace Severino.App.ViewModels;
 
@@ -183,8 +184,15 @@ public sealed partial class ServiceItemViewModel : ObservableObject
     public string? AbsenceText => IsMissing ? Strings.Services_Missing : IsStopped ? Strings.Services_ContainerStopped : null;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HealthText))]
+    [NotifyPropertyChangedFor(nameof(HealthText), nameof(HealthTip))]
     public partial RouteHealthState Health { get; set; }
+
+    /// <summary>What is wrong with a target whose port opens.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HealthText), nameof(HealthTip))]
+    public partial TargetTrouble? Trouble { get; set; }
+
+    public string? HealthTip => OtherEnvironment ? null : HealthWords.Tip(Health, Trouble, null);
 
     /// <summary>The ports that do not answer while others do.</summary>
     [ObservableProperty]
@@ -197,6 +205,7 @@ public sealed partial class ServiceItemViewModel : ObservableObject
         RouteHealthState.Down when DownPorts.Count > 0 =>
             string.Format(DownPorts.Count == 1 ? Strings.Health_PortDown : Strings.Health_PortsDown, string.Join(", ", DownPorts)),
         RouteHealthState.Down => Strings.Health_Down,
+        RouteHealthState.Failing => HealthWords.Text(Trouble),
         RouteHealthState.Disabled => Strings.Services_HealthOff,
         _ => Strings.Health_Checking,
     };

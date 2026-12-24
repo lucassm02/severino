@@ -13,7 +13,7 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
   <data name="App_ConfigInvalid" xml:space="preserve">
-    <value>config.json could not be read and was kept at {0}. Severino started with the default configuration.</value>
+    <value>config.json could not be read and was kept at {0}. Severino started with the default settings. To recover the routes, open Settings › Previous versions.</value>
   </data>
   <data name="App_ConfigInvalidTitle" xml:space="preserve">
     <value>Invalid configuration</value>
@@ -53,6 +53,9 @@ Update Severino or move the file:
   </data>
   <data name="Common_Cancel" xml:space="preserve">
     <value>Cancel</value>
+  </data>
+  <data name="Common_Close" xml:space="preserve">
+    <value>Close</value>
   </data>
   <data name="Common_Copied" xml:space="preserve">
     <value>Copied</value>
@@ -469,6 +472,30 @@ Update Severino or move the file:
   </data>
   <data name="Health_Down" xml:space="preserve">
     <value>Down</value>
+  </data>
+  <data name="Health_ErrorAt" xml:space="preserve">
+    <value>Error {0} at {1}</value>
+  </data>
+  <data name="Health_Errors" xml:space="preserve">
+    <value>Answering with error {0}</value>
+  </data>
+  <data name="Health_ErrorsTip" xml:space="preserve">
+    <value>The port opens, but the last {0} answers or more were server errors. See them in Requests.</value>
+  </data>
+  <data name="Health_FailingOne" xml:space="preserve">
+    <value>{0} is failing</value>
+  </data>
+  <data name="Health_FailingOneText" xml:space="preserve">
+    <value>{0}: {1}.</value>
+  </data>
+  <data name="Health_Path" xml:space="preserve">
+    <value>Health path</value>
+  </data>
+  <data name="Health_PathHint" xml:space="preserve">
+    <value>Optional. Severino asks for it every 5 seconds, straight from the target, and shows the route as failing when the answer is not 2xx or 3xx. Without it, it only checks that the port opens and watches the errors that go through.</value>
+  </data>
+  <data name="Health_SilentAt" xml:space="preserve">
+    <value>No answer at {0}</value>
   </data>
   <data name="Health_Up" xml:space="preserve">
     <value>Responding</value>
@@ -910,6 +937,12 @@ Update Severino or move the file:
   </data>
   <data name="RouteForm_StripPathHint" xml:space="preserve">
     <value>On, {0}/pedidos reaches the target as /pedidos.</value>
+  </data>
+  <data name="RouteForm_TargetPath" xml:space="preserve">
+    <value>Path at the target</value>
+  </data>
+  <data name="RouteForm_TargetPathHint" xml:space="preserve">
+    <value>Optional. Goes in front of every request: with /v1, /orders reaches the app as /v1/orders.</value>
   </data>
   <data name="RouteForm_TurnOnInSettings" xml:space="preserve">
     <value>Turn it on in Settings</value>
@@ -2245,6 +2278,15 @@ Add these domains to the proxy exceptions? They go into the same Internet Option
   <data name="Health_PortsDown" xml:space="preserve">
     <value>Ports {0} not answering</value>
   </data>
+  <data name="Health_UpAtTip" xml:space="preserve">
+    <value>The app answers well at {0}.</value>
+  </data>
+  <data name="Health_UpServiceTip" xml:space="preserve">
+    <value>The target's ports accept connections. Errors from HTTP ports show up here too.</value>
+  </data>
+  <data name="Health_UpTip" xml:space="preserve">
+    <value>The target's port accepts connections. To check the app's answer too, set a health path in the route.</value>
+  </data>
   <data name="Wsl_Paused" xml:space="preserve">
     <value>Paused with Severino.</value>
   </data>
@@ -2316,5 +2358,125 @@ Add these domains to the proxy exceptions? They go into the same Internet Option
   </data>
   <data name="Source_Review" xml:space="preserve">
     <value>Choose…</value>
+  </data>
+  <data name="AddressTest_AllGood" xml:space="preserve">
+    <value>All good</value>
+  </data>
+  <data name="AddressTest_Answer" xml:space="preserve">
+    <value>Answer</value>
+  </data>
+  <data name="AddressTest_Certificate" xml:space="preserve">
+    <value>Certificate</value>
+  </data>
+  <data name="AddressTest_Copy" xml:space="preserve">
+    <value>Copy result</value>
+  </data>
+  <data name="AddressTest_Failed" xml:space="preserve">
+    <value>failed</value>
+  </data>
+  <data name="AddressTest_Field" xml:space="preserve">
+    <value>Address to test</value>
+  </data>
+  <data name="AddressTest_Hint" xml:space="preserve">
+    <value>A route, a service, a DNS name or any address. For a port, write name:5432. The last step makes a GET request.</value>
+  </data>
+  <data name="AddressTest_Invalid" xml:space="preserve">
+    <value>Write an address like meuapp.sev or banco.interno:5432.</value>
+  </data>
+  <data name="AddressTest_Menu" xml:space="preserve">
+    <value>Test</value>
+  </data>
+  <data name="AddressTest_Name" xml:space="preserve">
+    <value>Name</value>
+  </data>
+  <data name="AddressTest_NameOnly" xml:space="preserve">
+    <value>The name is right; no port was tested</value>
+  </data>
+  <data name="AddressTest_Ok" xml:space="preserve">
+    <value>ok</value>
+  </data>
+  <data name="AddressTest_Port" xml:space="preserve">
+    <value>Port</value>
+  </data>
+  <data name="AddressTest_Resolution" xml:space="preserve">
+    <value>IP in Windows</value>
+  </data>
+  <data name="AddressTest_Run" xml:space="preserve">
+    <value>Test</value>
+  </data>
+  <data name="AddressTest_SettingsHint" xml:space="preserve">
+    <value>Follows a name step by step, from Windows to the app, and says where it stops.</value>
+  </data>
+  <data name="AddressTest_Skipped" xml:space="preserve">
+    <value>not tested</value>
+  </data>
+  <data name="AddressTest_StoppedAt" xml:space="preserve">
+    <value>The problem is in: {0}</value>
+  </data>
+  <data name="AddressTest_Target" xml:space="preserve">
+    <value>Target</value>
+  </data>
+  <data name="AddressTest_Title" xml:space="preserve">
+    <value>Test an address</value>
+  </data>
+  <data name="AddressTest_Warning" xml:space="preserve">
+    <value>warning</value>
+  </data>
+  <data name="AddressTest_WithWarnings" xml:space="preserve">
+    <value>It gets there, with a warning</value>
+  </data>
+  <data name="Restore_Added" xml:space="preserve">
+    <value>Returns</value>
+  </data>
+  <data name="Restore_AddedMany" xml:space="preserve">
+    <value>{0} return</value>
+  </data>
+  <data name="Restore_AddedOne" xml:space="preserve">
+    <value>1 returns</value>
+  </data>
+  <data name="Restore_Button" xml:space="preserve">
+    <value>Go back to this version</value>
+  </data>
+  <data name="Restore_Changed" xml:space="preserve">
+    <value>Goes back to how it was</value>
+  </data>
+  <data name="Restore_ChangedMany" xml:space="preserve">
+    <value>{0} change</value>
+  </data>
+  <data name="Restore_ChangedOne" xml:space="preserve">
+    <value>1 changes</value>
+  </data>
+  <data name="Restore_Done" xml:space="preserve">
+    <value>Done. To undo, open the previous versions again: the one from just now is the first in the list.</value>
+  </data>
+  <data name="Restore_Empty" xml:space="preserve">
+    <value>There is no version different from the current one yet.</value>
+  </data>
+  <data name="Restore_Lead" xml:space="preserve">
+    <value>Each version is how things were just before the change made at that time. Going back brings the routes, services, DNS entries and environments of the version; ports, theme and other settings stay.</value>
+  </data>
+  <data name="Restore_Open" xml:space="preserve">
+    <value>See versions</value>
+  </data>
+  <data name="Restore_Removed" xml:space="preserve">
+    <value>Leaves</value>
+  </data>
+  <data name="Restore_RemovedMany" xml:space="preserve">
+    <value>{0} leave</value>
+  </data>
+  <data name="Restore_RemovedOne" xml:space="preserve">
+    <value>1 leaves</value>
+  </data>
+  <data name="Restore_SettingsHint" xml:space="preserve">
+    <value>Severino keeps a copy of routes, services and DNS entries before each change.</value>
+  </data>
+  <data name="Restore_Title" xml:space="preserve">
+    <value>Previous versions</value>
+  </data>
+  <data name="Restore_Today" xml:space="preserve">
+    <value>Today, {0}</value>
+  </data>
+  <data name="Restore_Yesterday" xml:space="preserve">
+    <value>Yesterday, {0}</value>
   </data>
 </root>

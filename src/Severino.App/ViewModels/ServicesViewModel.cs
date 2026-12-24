@@ -153,6 +153,9 @@ public sealed partial class ServicesViewModel : ListPageViewModel
     }
 
     [RelayCommand]
+    private void Test(ServiceItemViewModel item) => _dialogs.TestAddress(item.Name);
+
+    [RelayCommand]
     private void CopyServiceName(ServiceItemViewModel item)
     {
         Clipboard.SetText(item.Name);
@@ -291,12 +294,8 @@ public sealed partial class ServicesViewModel : ListPageViewModel
         if (ServiceGroups.SelectMany(g => g.Items).FirstOrDefault(i => i.Id == id) is { Enabled: true } service)
         {
             service.DownPorts = _health.DownPorts(id);
-            service.Health = _health.IsUp(id) switch
-            {
-                true => RouteHealthState.Up,
-                false => RouteHealthState.Down,
-                null => RouteHealthState.Unknown,
-            };
+            service.Trouble = _health.Trouble(id);
+            service.Health = HealthWords.State(_health.IsUp(id), service.Trouble);
         }
     }
 }

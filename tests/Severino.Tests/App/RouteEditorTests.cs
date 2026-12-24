@@ -54,6 +54,51 @@ public sealed class RouteEditorTests : IDisposable
     }
 
     [Fact]
+    public async Task The_path_of_the_target_survives_an_edit()
+    {
+        var saved = _routes.Save(new RouteEntry { Domain = "api.sev", Target = "http://localhost:3000/v1/api", HealthPath = "/health?full=1" });
+
+        var form = Open(saved);
+        Assert.Equal(("localhost", "3000", "/v1/api"), (form.TargetHost, form.TargetPort, form.TargetPath));
+        Assert.True(form.ShowAdvanced);
+        form.TargetPort = "4000";
+        await form.SaveCommand.ExecuteAsync(null);
+
+        var route = Assert.Single(_config.Current.Routes);
+        Assert.Equal(("http://localhost:4000/v1/api", "/health?full=1"), (route.Target, route.HealthPath));
+        Assert.EndsWith("localhost:4000/v1/api", new RouteItemViewModel(route, (_, _) => { }).TargetDisplay);
+
+        form = Open(route);
+        form.TargetPath = "v2";
+        form.HealthPath = "saude";
+        await form.SaveCommand.ExecuteAsync(null);
+        route = Assert.Single(_config.Current.Routes);
+        Assert.Equal(("http://localhost:4000/v2", "/saude"), (route.Target, route.HealthPath));
+
+        form = Open(route);
+        form.TargetPath = "";
+        await form.SaveCommand.ExecuteAsync(null);
+        Assert.Equal("http://localhost:4000", Assert.Single(_config.Current.Routes).Target);
+    }
+
+    [Theory]
+    [InlineData("/v1?x=1", "", true)]
+    [InlineData("", "http://localhost/health", false)]
+    [InlineData("", "/minha saude", false)]
+    public async Task A_path_that_cannot_be_one_is_refused(string targetPath, string healthPath, bool target)
+    {
+        var form = Open();
+        form.Domain = "api.sev";
+        form.TargetPath = targetPath;
+        form.HealthPath = healthPath;
+
+        await form.SaveCommand.ExecuteAsync(null);
+
+        Assert.Empty(_config.Current.Routes);
+        Assert.Equal((target, !target), (form.TargetError is not null, form.HealthError is not null));
+    }
+
+    [Fact]
     public async Task Without_a_path_nothing_is_stripped()
     {
         var form = Open();

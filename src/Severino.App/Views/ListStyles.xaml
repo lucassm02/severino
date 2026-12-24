@@ -18,6 +18,10 @@
                 <Setter Property="Text" Value="◐" />
                 <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
             </DataTrigger>
+            <DataTrigger Binding="{Binding Health}" Value="Failing">
+                <Setter Property="Text" Value="◐" />
+                <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+            </DataTrigger>
             <DataTrigger Binding="{Binding Health}" Value="Disabled">
                 <Setter Property="Text" Value="○" />
             </DataTrigger>
@@ -27,7 +31,11 @@
         <Setter Property="FontSize" Value="12" />
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+        <Setter Property="ToolTip" Value="{Binding HealthTip}" />
         <Style.Triggers>
+            <DataTrigger Binding="{Binding Health}" Value="Failing">
+                <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+            </DataTrigger>
             <DataTrigger Binding="{Binding Health}" Value="Up">
                 <Setter Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
             </DataTrigger>

@@ -312,6 +312,7 @@
                                                             </MenuItem>
                                                             <MenuItem Header="{x:Static res:Strings.Services_CopyName}" Command="{Binding Data.CopyServiceNameCommand, Source={StaticResource Root}}" CommandParameter="{Binding}" />
                                                             <MenuItem Header="{x:Static res:Strings.Common_SeeRequests}" Command="{Binding Data.ShowRequestsCommand, Source={StaticResource Root}}" CommandParameter="{Binding}" />
+                                                            <MenuItem Header="{x:Static res:Strings.AddressTest_Menu}" Command="{Binding Data.TestCommand, Source={StaticResource Root}}" CommandParameter="{Binding}" />
                                                             <MenuItem Header="{x:Static res:Strings.Common_Edit}" Command="{Binding Data.EditServiceCommand, Source={StaticResource Root}}" CommandParameter="{Binding}" />
                                                             <Separator />
                                                             <MenuItem Header="{x:Static res:Strings.Common_Remove}" Command="{Binding Data.RemoveServiceCommand, Source={StaticResource Root}}" CommandParameter="{Binding}" />

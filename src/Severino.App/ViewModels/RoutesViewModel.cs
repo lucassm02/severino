@@ -214,6 +214,11 @@ public sealed partial class RoutesViewModel : ListPageViewModel
         ShowToast(Strings.Routes_WildcardApproved);
     }
 
+    /// <summary>A wildcard is tested by one name below it, as it opens in the browser.</summary>
+    [RelayCommand]
+    private void Test(RouteItemViewModel item) =>
+        _dialogs.TestAddress((item.Domain.StartsWith("*.", StringComparison.Ordinal) ? Strings.Browser_WildcardSample + item.Domain[1..] : item.Domain) + item.Route.Path);
+
     [RelayCommand]
     private void Open(RouteItemViewModel item) => Browser.Open(Url(item));
 
@@ -307,11 +312,9 @@ public sealed partial class RoutesViewModel : ListPageViewModel
     private void ApplyHealth(Guid routeId)
     {
         if (Items.FirstOrDefault(i => i.Id == routeId) is { Enabled: true } item)
-            item.Health = _health.IsUp(routeId) switch
-            {
-                true => RouteHealthState.Up,
-                false => RouteHealthState.Down,
-                null => RouteHealthState.Unknown,
-            };
+        {
+            item.Trouble = _health.Trouble(routeId);
+            item.Health = HealthWords.State(_health.IsUp(routeId), item.Trouble);
+        }
     }
 }

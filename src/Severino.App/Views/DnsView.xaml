@@ -163,6 +163,7 @@
                                         <ui:Button.ContextMenu>
                                             <ContextMenu>
                                                 <MenuItem Header="{x:Static res:Strings.Services_CopyName}" Command="{Binding Data.CopyNameCommand, Source={StaticResource Root}}" CommandParameter="{Binding}" />
+                                                <MenuItem Header="{x:Static res:Strings.AddressTest_Menu}" Command="{Binding Data.TestCommand, Source={StaticResource Root}}" CommandParameter="{Binding}" />
                                                 <MenuItem Header="{x:Static res:Strings.Common_Edit}" Command="{Binding Data.EditCommand, Source={StaticResource Root}}" CommandParameter="{Binding}" />
                                                 <MenuItem
                                                     Header="{x:Static res:Strings.Dns_MakeRouteMenu}"
@@ -264,6 +265,7 @@
                                             <ui:Button.ContextMenu>
                                                 <ContextMenu>
                                                     <MenuItem Header="{x:Static res:Strings.Services_CopyName}" Command="{Binding Data.CopyNameCommand, Source={StaticResource Root}}" CommandParameter="{Binding}" />
+                                                    <MenuItem Header="{x:Static res:Strings.AddressTest_Menu}" Command="{Binding Data.TestCommand, Source={StaticResource Root}}" CommandParameter="{Binding}" />
                                                     <Separator />
                                                     <MenuItem
                                                         Header="{x:Static res:Strings.Dns_EditOutsideMenu}"

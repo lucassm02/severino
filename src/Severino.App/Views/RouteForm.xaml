@@ -218,8 +218,14 @@
 
         <Expander Margin="0,16,0,0" Header="{x:Static res:Strings.RouteForm_Advanced}" IsExpanded="{Binding ShowAdvanced}">
             <StackPanel Margin="0,8,0,0">
-                <!-- A folder has no server to send a Host to. -->
+                <!-- A folder has no server to send a path or a Host to. -->
                 <StackPanel Margin="0,0,0,16" Visibility="{Binding IsFolder, Converter={StaticResource FalseToVisible}}">
+                    <ui:TextBlock Style="{StaticResource FieldLabel}" Text="{x:Static res:Strings.RouteForm_TargetPath}" />
+                    <ui:TextBox
+                        PlaceholderText="/v1"
+                        AutomationProperties.Name="{x:Static res:Strings.RouteForm_TargetPath}"
+                        Text="{Binding TargetPath, UpdateSourceTrigger=PropertyChanged}" />
+                    <ui:TextBlock Margin="0,4,0,16" Style="{StaticResource Hint}" Text="{x:Static res:Strings.RouteForm_TargetPathHint}" />
                     <ui:TextBlock Style="{StaticResource FieldLabel}" Text="{x:Static res:Strings.RouteForm_Host}" />
                     <WrapPanel>
                         <RadioButton Margin="0,0,16,4" GroupName="Host" Content="{x:Static res:Strings.RouteForm_HostTarget}" IsChecked="{Binding IsTargetHost}" />
@@ -249,6 +255,19 @@
                     Margin="28,0,0,8"
                     Style="{StaticResource Hint}"
                     Text="{x:Static res:Strings.Health_NotifyHint}" />
+                <StackPanel Margin="0,8,0,0" Visibility="{Binding IsFolder, Converter={StaticResource FalseToVisible}}">
+                    <ui:TextBlock Style="{StaticResource FieldLabel}" Text="{x:Static res:Strings.Health_Path}" />
+                    <ui:TextBox
+                        PlaceholderText="/health"
+                        AutomationProperties.Name="{x:Static res:Strings.Health_Path}"
+                        Text="{Binding HealthPath, UpdateSourceTrigger=PropertyChanged}" />
+                    <ui:TextBlock Style="{StaticResource Hint}" Text="{x:Static res:Strings.Health_PathHint}" />
+                    <ui:TextBlock
+                        Style="{StaticResource ErrorText}"
+                        Text="{Binding HealthError}"
+                        Visibility="{Binding HealthError, Converter={StaticResource NullToCollapsed}}"
+                        AutomationProperties.LiveSetting="Assertive" />
+                </StackPanel>
 
                 <ui:TextBox
                     Margin="0,16,0,0"

@@ -20,8 +20,22 @@ namespace Severino.App.Services;
 public sealed record ImportOutcome(IReadOnlyList<PlannedService> Services, IReadOnlyList<string> IngressRoutes);
 
 public sealed class DialogService(RouteService routes, ServiceRouteService services, ServiceDiscovery discovery, ConfigService config, DomainInspector inspector, HttpsService https, Navigation navigation,
-    DnsService? dns = null, DnsSync? dnsSync = null)
+    DnsService? dns = null, DnsSync? dnsSync = null, AddressTests? tests = null)
 {
+    /// <summary>The "Testar endereço" window; with an address, the test starts by itself.</summary>
+    public void TestAddress(string address = "")
+    {
+        if (tests is not null)
+            new AddressTestWindow(new AddressTestViewModel(tests.Tester, tests.Facts, address)) { Owner = Application.Current.MainWindow }.ShowDialog();
+    }
+
+    /// <summary>The "Versões anteriores" window; returns the copy gone back to, or null when cancelled.</summary>
+    public RestorePlan? Restore()
+    {
+        var viewModel = new RestoreViewModel(config);
+        return new RestoreWindow(viewModel) { Owner = Application.Current.MainWindow }.ShowDialog() == true ? viewModel.Restored : null;
+    }
+
     /// <summary>The DNS form for an entry of Severino's; returns it saved, or null when cancelled.</summary>
     public Task<DnsEntry?> EditDnsAsync(DnsEntry? existing, DnsEntry? draft = null)
     {

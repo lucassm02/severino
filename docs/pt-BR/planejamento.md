@@ -241,7 +241,7 @@ O desinstalador faz três coisas, nesta ordem:
 
 ## 5. Modelo de dados
 
-Fica em `%LOCALAPPDATA%\Severino\config.json`, com as últimas 5 versões guardadas como backup em `backups\`. A gravação é atômica (arquivo temporário + troca). Um arquivo ilegível é movido para `config.invalid-<data>.json` e o app sobe com a configuração padrão; um arquivo de versão mais nova que a suportada não é tocado, e o app avisa e fecha. O bloco `state` guarda marcas internas do app, como o aviso de "fechar minimiza para a bandeja" já exibido; não aparece em Configurações.
+Fica em `%LOCALAPPDATA%\Severino\config.json`, com as últimas 20 versões guardadas como backup em `backups\`, e antes delas a última de cada dia por 14 dias. **Configurações › Manutenção** volta para uma delas ([fase 15](specs/fase-15-diagnostico.md)). A gravação é atômica (arquivo temporário + troca). Um arquivo ilegível é movido para `config.invalid-<data>.json` e o app sobe com a configuração padrão; um arquivo de versão mais nova que a suportada não é tocado, e o app avisa e fecha. O bloco `state` guarda marcas internas do app, como o aviso de "fechar minimiza para a bandeja" já exibido; não aparece em Configurações.
 
 ```json
 {

@@ -91,7 +91,7 @@ public static class ProjectFiles
             var errors = RouteRules.Validate(route, routes, settings.HttpPort, settings.HttpsPort, services, DnsRules.Names(dns, route.Environment), external);
             if (!errors.IsValid)
             {
-                refused.Add(new(route.Domain.Length > 0 ? route.Domain + route.Path : Strings.Transfer_NoDomain, errors.Domain ?? errors.Path ?? errors.Target ?? errors.Host ?? errors.Rules ?? errors.Access ?? ""));
+                refused.Add(new(route.Domain.Length > 0 ? route.Domain + route.Path : Strings.Transfer_NoDomain, errors.Domain ?? errors.Path ?? errors.Target ?? errors.Host ?? errors.Health ?? errors.Rules ?? errors.Access ?? ""));
                 continue;
             }
             routes.Add(route with { Domain = domain!, Path = path! });
@@ -121,15 +121,24 @@ public static class ProjectFiles
         }
 
         var next = config with { Routes = routes, Services = services, DnsEntries = dns };
-        var items = new List<ProjectItem>();
-        items.AddRange(Diff(ProjectItemKind.Dns, oldDns, dns.Where(d => Mine(d.Project, name)), d => d.Id,
-            d => Describe(d.Names), d => d.Address, ConfigJsonContext.Default.DnsEntry));
-        items.AddRange(Diff(ProjectItemKind.Route, oldRoutes, routes.Where(r => Mine(r.Project, name)), r => r.Id,
-            r => r.Domain + r.Path, r => RouteRules.FolderOf(r.Target) ?? r.Target, ConfigJsonContext.Default.RouteEntry));
-        items.AddRange(Diff(ProjectItemKind.Service, oldServices, services.Where(s => Mine(s.Project, name)), s => s.Id,
-            s => Describe(s.Names), s => string.Join("  ", s.Ports), ConfigJsonContext.Default.ServiceRoute));
+        var items = Compare(
+            new SeverinoConfig { Routes = oldRoutes, Services = oldServices, DnsEntries = oldDns },
+            new SeverinoConfig
+            {
+                Routes = [.. routes.Where(r => Mine(r.Project, name))],
+                Services = [.. services.Where(s => Mine(s.Project, name))],
+                DnsEntries = [.. dns.Where(d => Mine(d.Project, name))],
+            });
         return new(name, next, items, refused);
     }
+
+    /// <summary>What happens to each DNS entry, route and service from one config to the other, by id.</summary>
+    internal static IReadOnlyList<ProjectItem> Compare(SeverinoConfig from, SeverinoConfig to) =>
+    [
+        .. Diff(ProjectItemKind.Dns, from.DnsEntries, to.DnsEntries, d => d.Id, d => Describe(d.Names), d => d.Address, ConfigJsonContext.Default.DnsEntry),
+        .. Diff(ProjectItemKind.Route, from.Routes, to.Routes, r => r.Id, r => r.Domain + r.Path, r => RouteRules.FolderOf(r.Target) ?? r.Target, ConfigJsonContext.Default.RouteEntry),
+        .. Diff(ProjectItemKind.Service, from.Services, to.Services, s => s.Id, s => Describe(s.Names), s => string.Join("  ", s.Ports), ConfigJsonContext.Default.ServiceRoute),
+    ];
 
     /// <summary>Takes out every item of the project and forgets where its file was.</summary>
     public static SeverinoConfig Remove(SeverinoConfig config, string name) => config with

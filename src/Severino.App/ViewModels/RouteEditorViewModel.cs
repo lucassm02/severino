@@ -75,6 +75,7 @@ public sealed partial class RouteEditorViewModel : ObservableObject
             Scheme = target.Scheme;
             TargetHost = target.Host;
             TargetPort = target.Port.ToString();
+            TargetPath = target.AbsolutePath == "/" ? "" : target.AbsolutePath;
         }
         Https = _original.Https;
         RedirectToHttps = _original.RedirectToHttps;
@@ -82,6 +83,7 @@ public sealed partial class RouteEditorViewModel : ObservableObject
         HostMode = HostHeader.Length > 0 ? TargetHostMode.Custom : _original.PreserveHost ? TargetHostMode.Original : TargetHostMode.Target;
         IgnoreTargetCertErrors = _original.IgnoreTargetCertErrors;
         NotifyHealth = _original.NotifyHealth;
+        HealthPath = _original.HealthPath;
         Rules = new RulesEditorViewModel(_original.Rules);
         var access = _original.Access;
         AccessMode = access.Mode;
@@ -94,7 +96,7 @@ public sealed partial class RouteEditorViewModel : ObservableObject
         GroupSuggestions = routes.Groups;
         Environment = _original.Environment;
         EnvironmentSuggestions = routes.EnvironmentNames;
-        ShowAdvanced = HostMode != TargetHostMode.Target || IgnoreTargetCertErrors || NotifyHealth || Notes.Length > 0;
+        ShowAdvanced = HostMode != TargetHostMode.Target || IgnoreTargetCertErrors || NotifyHealth || Notes.Length > 0 || TargetPath.Length > 0 || HealthPath.Length > 0;
         ShowRules = _original.Rules.HasAny();
         UpdateHttpsRules();
         IsReady = true;
@@ -168,6 +170,12 @@ public sealed partial class RouteEditorViewModel : ObservableObject
     [ObservableProperty]
     public partial string TargetPort { get; set; }
 
+    /// <summary>"/api": what every request gets in front of its path at the target; empty for none.</summary>
+    [ObservableProperty]
+    public partial string TargetPath { get; set; } = "";
+
+    partial void OnTargetPathChanged(string value) => TargetError = null;
+
     /// <summary>The route serves a local folder instead of forwarding to a server.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsServer), nameof(CanStripPath))]
@@ -229,6 +237,15 @@ public sealed partial class RouteEditorViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool NotifyHealth { get; set; }
+
+    /// <summary>"/health": asked now and then, so the state is the app's and not only its port's.</summary>
+    [ObservableProperty]
+    public partial string HealthPath { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string? HealthError { get; set; }
+
+    partial void OnHealthPathChanged(string value) => HealthError = null;
 
     /// <summary>CORS, headers, delay and simulated failure.</summary>
     public RulesEditorViewModel Rules { get; }
@@ -462,7 +479,8 @@ public sealed partial class RouteEditorViewModel : ObservableObject
         if (errors.Access is not null)
             ShowAccess = true;
         HostError = errors.Host ?? (IsCustomHost && string.IsNullOrWhiteSpace(HostHeader) ? Strings.RouteForm_HostRequired : null);
-        if (HostError is not null)
+        HealthError = errors.Health;
+        if (HostError is not null || HealthError is not null)
             ShowAdvanced = true;
         if (!errors.IsValid || TargetError is not null || HostError is not null)
             return;
@@ -511,7 +529,7 @@ public sealed partial class RouteEditorViewModel : ObservableObject
     private RouteEntry Build() => _original with
     {
         Domain = SplitAddress().Domain,
-        Target = IsFolder ? RouteRules.FolderTarget(FolderPath ?? "") : $"{Scheme}://{FormatHost(TargetHost?.Trim() ?? "")}:{TargetPort?.Trim()}",
+        Target = IsFolder ? RouteRules.FolderTarget(FolderPath ?? "") : $"{Scheme}://{FormatHost(TargetHost?.Trim() ?? "")}:{TargetPort?.Trim()}{TargetPathOf(TargetPath)}",
         SpaFallback = IsFolder && SpaFallback,
         Https = Https,
         RedirectToHttps = Https && RedirectToHttps,
@@ -524,8 +542,12 @@ public sealed partial class RouteEditorViewModel : ObservableObject
         Group = (Group ?? "").Trim(),
         Environment = (Environment ?? "").Trim(),
         NotifyHealth = NotifyHealth,
+        HealthPath = IsFolder ? "" : (HealthPath ?? "").Trim(),
         Rules = Rules.Build(),
     };
+
+    private static string TargetPathOf(string? path) =>
+        (path ?? "").Trim() is { Length: > 0 } value && value != "/" ? "/" + value.TrimStart('/') : "";
 
     private static string FormatHost(string host) =>
         host.Contains(':') && !host.StartsWith('[') ? $"[{host}]" : host;

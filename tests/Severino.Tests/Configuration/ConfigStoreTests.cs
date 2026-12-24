@@ -62,17 +62,53 @@ public sealed class ConfigStoreTests : IDisposable
     }
 
     [Fact]
-    public void Save_keeps_only_the_last_five_backups()
+    public void Save_keeps_only_the_last_backups_of_a_day()
     {
-        for (var i = 0; i < 8; i++)
+        for (var i = 0; i < ConfigStore.MaxBackups + 8; i++)
             _store.Save(new SeverinoConfig { Settings = new AppSettings { HttpPort = 8000 + i } });
 
         var backups = Directory.GetFiles(_store.BackupDirectory);
-        Assert.Equal(ConfigStore.MaxBackups, backups.Length);
+        // One more: the last of the day among the older ones.
+        Assert.Equal(ConfigStore.MaxBackups + 1, backups.Length);
         // The newest backup is the file as it was before the last save.
         var newest = backups.Order(StringComparer.Ordinal).Last();
-        Assert.Contains("\"httpPort\": 8006", File.ReadAllText(newest));
-        Assert.Contains("\"httpPort\": 8007", File.ReadAllText(_store.FilePath));
+        Assert.Contains($"\"httpPort\": {8000 + ConfigStore.MaxBackups + 6}", File.ReadAllText(newest));
+        Assert.Contains($"\"httpPort\": {8000 + ConfigStore.MaxBackups + 7}", File.ReadAllText(_store.FilePath));
+    }
+
+    [Fact]
+    public void Older_days_keep_their_last_backup_for_two_weeks()
+    {
+        for (var day = 0; day < 30; day++)
+        {
+            _store.Save(new SeverinoConfig { Settings = new AppSettings { HttpPort = 8000 + day } });
+            _store.Save(new SeverinoConfig { Settings = new AppSettings { HttpPort = 9000 + day } });
+            _time.Skip(TimeSpan.FromDays(1));
+        }
+
+        var backups = _store.Backups();
+
+        Assert.Equal(backups.OrderByDescending(b => b.Time), backups);
+        Assert.InRange(backups.Count, ConfigStore.MaxBackups, ConfigStore.MaxBackups + ConfigStore.BackupDays);
+        // Beyond the most recent ones, no day appears twice and none is older than the limit.
+        var older = backups.Skip(ConfigStore.MaxBackups).ToList();
+        Assert.NotEmpty(older);
+        Assert.Equal(older.Count, older.Select(b => b.Time.Date).Distinct().Count());
+        Assert.All(older, b => Assert.True(b.Time > backups[0].Time.AddDays(-ConfigStore.BackupDays - 1)));
+    }
+
+    [Fact]
+    public void Backups_leave_out_what_cannot_be_read()
+    {
+        _store.Save(new SeverinoConfig { Settings = new AppSettings { HttpPort = 8001 } });
+        _store.Save(new SeverinoConfig { Settings = new AppSettings { HttpPort = 8002 } });
+        File.WriteAllText(Path.Combine(_store.BackupDirectory, "config-20260101-000000-000.json"), "{ruim");
+        File.WriteAllText(Path.Combine(_store.BackupDirectory, "config-copia-minha.json"), "{\"version\": 1}");
+
+        var backup = Assert.Single(_store.Backups());
+
+        Assert.Equal(8001, backup.Config.Settings.HttpPort);
+        Assert.Equal(new DateTime(2026, 10, 9), backup.Time.Date);
     }
 
     [Fact]
@@ -134,6 +170,7 @@ public sealed class ConfigStoreTests : IDisposable
     {
         private DateTimeOffset _now = new(2026, 10, 9, 12, 0, 0, TimeSpan.Zero);
 
+        public void Skip(TimeSpan time) => _now += time;
         public override DateTimeOffset GetUtcNow() => _now = _now.AddSeconds(1);
         public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
     }

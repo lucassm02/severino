@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using Severino.App.Resources;
 using Severino.Core.Configuration;
 using Severino.Core.Routes;
+using Severino.Proxy;
 
 namespace Severino.App.ViewModels;
 
@@ -11,6 +12,39 @@ public enum RouteHealthState
     Up,
     Down,
     Disabled,
+    /// <summary>The port opens, but the app answers with errors.</summary>
+    Failing,
+}
+
+/// <summary>The state of a target in words, for the rows of Rotas and Serviços.</summary>
+public static class HealthWords
+{
+    public static RouteHealthState State(bool? up, TargetTrouble? trouble) =>
+        trouble is not null ? RouteHealthState.Failing : up switch
+        {
+            true => RouteHealthState.Up,
+            false => RouteHealthState.Down,
+            null => RouteHealthState.Unknown,
+        };
+
+    public static string Text(TargetTrouble? trouble) => trouble switch
+    {
+        { Status: { } status, Path: { } path } => string.Format(Strings.Health_ErrorAt, status, path),
+        { Status: { } status } => string.Format(Strings.Health_Errors, status),
+        { Path: { } path } => string.Format(Strings.Health_SilentAt, path),
+        _ => Strings.Health_Checking,
+    };
+
+    /// <summary>What the state is based on, so green does not promise more than was looked at.</summary>
+    /// <param name="healthPath">The route's; null for a service, which has none to set.</param>
+    public static string? Tip(RouteHealthState state, TargetTrouble? trouble, string? healthPath) => state switch
+    {
+        RouteHealthState.Up when healthPath is null => Strings.Health_UpServiceTip,
+        RouteHealthState.Up when healthPath.Length > 0 => string.Format(Strings.Health_UpAtTip, healthPath),
+        RouteHealthState.Up => Strings.Health_UpTip,
+        RouteHealthState.Failing when trouble is { Path: null } => string.Format(Strings.Health_ErrorsTip, HealthMonitor.FailingAnswers),
+        _ => null,
+    };
 }
 
 public enum RouteHttpsState
@@ -76,7 +110,7 @@ public sealed partial class RouteItemViewModel : ObservableObject
     /// <summary>The domain, with the path when the route takes only part of it: meuapp.sev/api.</summary>
     public string DisplayName => Route.Domain + Route.Path;
     public string TargetDisplay => RouteRules.FolderOf(Route.Target) is { } folder ? folder
-        : Uri.TryCreate(Route.Target, UriKind.Absolute, out var uri) ? (uri.Scheme == Uri.UriSchemeHttps ? "https://" : "") + uri.Authority
+        : Uri.TryCreate(Route.Target, UriKind.Absolute, out var uri) ? (uri.Scheme == Uri.UriSchemeHttps ? "https://" : "") + uri.Authority + (uri.AbsolutePath == "/" ? "" : uri.AbsolutePath)
         : Route.Target;
 
     /// <summary>The DNS name the target goes by, when it does: shown with its IP, linking to the DNS tab.</summary>
@@ -122,14 +156,22 @@ public sealed partial class RouteItemViewModel : ObservableObject
         : Route.RedirectToHttps ? Strings.Routes_HttpsRedirectTip : Strings.Routes_HttpsBothTip;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HealthText))]
+    [NotifyPropertyChangedFor(nameof(HealthText), nameof(HealthTip))]
     public partial RouteHealthState Health { get; set; }
+
+    /// <summary>What is wrong with a target whose port opens: it answers with errors, or not at its health path.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HealthText), nameof(HealthTip))]
+    public partial TargetTrouble? Trouble { get; set; }
+
+    public string? HealthTip => OtherEnvironment ? null : HealthWords.Tip(Health, Trouble, Route.HealthPath);
 
     /// <summary>Spelled out next to the dot, so the state does not rely on colour alone.</summary>
     public string HealthText => OtherEnvironment ? Strings.Env_Elsewhere : Health switch
     {
         RouteHealthState.Up => Strings.Health_Up,
         RouteHealthState.Down => Strings.Health_Down,
+        RouteHealthState.Failing => HealthWords.Text(Trouble),
         RouteHealthState.Disabled => Strings.Routes_HealthOff,
         _ => Strings.Health_Checking,
     };

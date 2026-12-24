@@ -26,6 +26,7 @@ public sealed class ProxyCoordinator(ConfigService config, ProxyServer proxy, He
         hosts.Start();
         config.Changed += OnConfigChanged;
         ca.Changed += OnCaChanged;
+        proxy.TargetAnswered += health.Answered;
         await proxy.StartAsync(current.Settings.HttpPort, HttpsPort, current.Routes, current.Services);
         await services.UpdateAsync(current.Services, current.Settings.HttpPort, HttpsPort);
         wsl.Start();
@@ -94,6 +95,7 @@ public sealed class ProxyCoordinator(ConfigService config, ProxyServer proxy, He
         IsStopped = true;
         config.Changed -= OnConfigChanged;
         ca.Changed -= OnCaChanged;
+        proxy.TargetAnswered -= health.Answered;
         await ClearHostsAsync(hosts.ClearAsync);
         // Stop, not dispose: the DI container disposes the proxy when the host shuts down.
         await proxy.StopAsync();

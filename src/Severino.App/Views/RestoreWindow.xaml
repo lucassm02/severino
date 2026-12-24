@@ -1,0 +1,115 @@
+<ui:FluentWindow
+    x:Class="Severino.App.Views.RestoreWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:res="clr-namespace:Severino.App.Resources"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    xmlns:vm="clr-namespace:Severino.App.ViewModels"
+    mc:Ignorable="d"
+    d:DataContext="{d:DesignInstance Type=vm:RestoreViewModel}"
+    Title="{x:Static res:Strings.Restore_Title}"
+    Width="760"
+    Height="540"
+    MinWidth="480"
+    MinHeight="360"
+    ShowInTaskbar="False"
+    WindowStartupLocation="CenterOwner"
+    WindowBackdropType="Mica"
+    Icon="/Assets/severino.ico"
+    ExtendsContentIntoTitleBar="True">
+
+    <DockPanel>
+        <ui:TitleBar DockPanel.Dock="Top" Title="{x:Static res:Strings.Restore_Title}" ShowMaximize="False" ShowMinimize="False" />
+
+        <TextBlock DockPanel.Dock="Top" Margin="24,8,24,16" TextWrapping="Wrap" Text="{x:Static res:Strings.Restore_Lead}" />
+
+        <DockPanel DockPanel.Dock="Bottom" Margin="24,16,24,24" LastChildFill="False">
+            <ui:Button
+                DockPanel.Dock="Right"
+                Margin="8,0,0,0"
+                MinWidth="96"
+                Appearance="Primary"
+                Content="{x:Static res:Strings.Restore_Button}"
+                Command="{Binding RestoreCommand}"
+                Visibility="{Binding HasRows, Converter={StaticResource TrueToVisible}}" />
+            <ui:Button DockPanel.Dock="Right" MinWidth="96" Content="{x:Static res:Strings.Common_Cancel}" IsCancel="True" />
+        </DockPanel>
+
+        <Grid Margin="24,0">
+            <TextBlock
+                TextWrapping="Wrap"
+                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                Text="{x:Static res:Strings.Restore_Empty}"
+                Visibility="{Binding HasRows, Converter={StaticResource FalseToVisible}}" />
+            <Grid Visibility="{Binding HasRows, Converter={StaticResource TrueToVisible}}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="240" />
+                    <ColumnDefinition Width="16" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <ListBox
+                    ItemsSource="{Binding Rows}"
+                    SelectedItem="{Binding Selected}"
+                    ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                    AutomationProperties.Name="{x:Static res:Strings.Restore_Title}">
+                    <ListBox.ItemContainerStyle>
+                        <!-- WPF-UI fills the selected item with the accent, which hides the secondary text. -->
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Margin" Value="0,0,0,2" />
+                            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <Border x:Name="Back" CornerRadius="4" Padding="0,6,8,6" Background="Transparent">
+                                            <Grid>
+                                                <Border x:Name="Bar" Width="3" Height="20" CornerRadius="1.5" HorizontalAlignment="Left" Visibility="Hidden" Background="{DynamicResource AccentFillColorDefaultBrush}" />
+                                                <ContentPresenter Margin="13,0,0,0" />
+                                            </Grid>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Back" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                            </Trigger>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter TargetName="Back" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                                <Setter TargetName="Bar" Property="Visibility" Value="Visible" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:RestoreRow}">
+                            <StackPanel Margin="0,2">
+                                <TextBlock FontWeight="SemiBold" Text="{Binding When}" />
+                                <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Summary}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <ScrollViewer Grid.Column="2" Style="{StaticResource PageScroll}">
+                    <ItemsControl ItemsSource="{Binding Selected.Sections}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:RestoreSection}">
+                                <StackPanel Margin="0,0,0,16">
+                                    <TextBlock Margin="0,0,0,4" FontWeight="SemiBold" Text="{Binding Title}" />
+                                    <ItemsControl ItemsSource="{Binding Lines}" Focusable="False">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Margin="0,0,0,2" TextWrapping="Wrap" Text="{Binding}" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Grid>
+        </Grid>
+    </DockPanel>
+</ui:FluentWindow>

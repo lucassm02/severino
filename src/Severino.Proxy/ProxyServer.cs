@@ -60,6 +60,9 @@ public sealed class ProxyServer(ILoggerFactory loggerFactory, Func<string, X509C
     private int? _httpsPort;
     private bool _disposed;
 
+    /// <summary>A target answered, with its own status: the route's id, or the service's. On the request's thread.</summary>
+    public event Action<Guid, int>? TargetAnswered;
+
     /// <summary>
     /// How long a target may take to start answering before a 504: enough to sit on a breakpoint in
     /// the backend. It does not touch an answer that already started.
@@ -262,6 +265,8 @@ public sealed class ProxyServer(ILoggerFactory loggerFactory, Func<string, X509C
             transforms.AddResponseTransform(context =>
             {
                 Proxy.AnswerTimeout.Answered(context.HttpContext);
+                if (context.ProxyResponse is { } answer && Guid.TryParseExact(transforms.Route.Metadata!.GetValueOrDefault(ProxyConfigMapper.ServiceKey) ?? transforms.Route.RouteId, "N", out var id))
+                    TargetAnswered?.Invoke(id, (int)answer.StatusCode);
                 return ValueTask.CompletedTask;
             });
             // First, so the route's header rules have the last word.

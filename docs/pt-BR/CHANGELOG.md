@@ -10,16 +10,23 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 
 ### Adicionado
 
+- A saúde da rota também olha as respostas: três erros do servidor seguidos mostram a rota como **Respondendo com erro 500**, em vez de verde. Vale também para portas HTTP de serviços.
+- A rota pode ter um caminho de verificação, como `/health`, em **Avançado**: o Severino o pede ao destino a cada 5 segundos, e o aviso na bandeja passa a contar com ele.
+- **Testar endereço**, no menu de rotas, serviços e entradas DNS e em Configurações › Manutenção: segue o nome, o IP, a porta, o certificado, o destino e a resposta, e diz onde parou e o que fazer.
+- **Versões anteriores**, em Configurações › Manutenção: volta rotas, serviços e DNS para como estavam antes de uma mudança, mostrando primeiro o que volta, sai ou muda.
+- O caminho no destino tem campo próprio, em **Avançado**, e aparece na lista.
 - A rota pode mandar ao destino um Host escrito à mão, para um Ingress ou um servidor que escolhe o site pelo nome. Fica junto das outras duas opções, o do destino e o original, em **Avançado › Host enviado ao destino**.
 - Apps em rotas que retiram o caminho recebem `X-Forwarded-Prefix`, que muitos frameworks usam para montar links.
 - Os detalhes da requisição mostram redirecionamentos, cookies e HSTS como o app enviou, quando o Severino os alterou.
 
 ### Alterado
 
+- O Severino guarda as últimas 20 cópias da configuração, e a última de cada dia por duas semanas. Eram 5, e a verificação diária de versão gastava uma.
 - O navegador não recebe mais o HSTS que um app envia: ele continuaria forçando o HTTPS depois de você desligar. Uma regra de cabeçalho ainda pode enviá-lo.
 
 ### Corrigido
 
+- Editar uma rota não apaga mais o caminho do destino, como em `http://localhost:3000/v1`.
 - Redirecionamentos com o endereço do próprio app, como `http://localhost:3000/login`, mantêm o navegador na rota, também por HTTPS. Numa rota que retira o caminho, ele volta.
 - Cookies para `localhost` ou outro domínio, que o navegador recusava, agora são aceitos, e o caminho deles segue o da rota.
 - Regras de cabeçalho para `X-Forwarded-*` funcionam: antes eram sobrescritas.

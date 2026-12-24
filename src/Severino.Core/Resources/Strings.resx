@@ -192,6 +192,9 @@
   <data name="Refresh_Stopped" xml:space="preserve">
     <value>stopped: {0}</value>
   </data>
+  <data name="Route_BadHealthPath" xml:space="preserve">
+    <value>Use a path of the target, like /health.</value>
+  </data>
   <data name="Route_BadHost" xml:space="preserve">
     <value>Enter a name or an IP, with a port or not, like api.empresa.com or api.empresa.com:8080.</value>
   </data>

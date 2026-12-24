@@ -30,6 +30,19 @@ public sealed class ConfigServiceTests : IDisposable
     }
 
     [Fact]
+    public void What_the_app_notes_about_itself_makes_no_backup()
+    {
+        _service.Load();
+        _service.Update(c => c with { Settings = c.Settings with { HttpPort = 8080 } });
+
+        _service.Update(c => c with { State = c.State with { LastUpdateCheck = DateTimeOffset.UnixEpoch } });
+        Assert.Empty(_service.Backups());
+
+        _service.Update(c => c with { Settings = c.Settings with { HttpPort = 8081 } });
+        Assert.Equal(8080, Assert.Single(_service.Backups()).Config.Settings.HttpPort);
+    }
+
+    [Fact]
     public void Update_without_change_does_not_write()
     {
         _service.Load();

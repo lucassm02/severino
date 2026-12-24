@@ -13,7 +13,7 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
   <data name="App_ConfigInvalid" xml:space="preserve">
-    <value>O config.json não pôde ser lido e foi guardado em {0}. O Severino começou com a configuração padrão.</value>
+    <value>O config.json não pôde ser lido e foi guardado em {0}. O Severino começou com a configuração padrão. Para recuperar as rotas, abra Configurações › Versões anteriores.</value>
   </data>
   <data name="App_ConfigInvalidTitle" xml:space="preserve">
     <value>Configuração inválida</value>
@@ -53,6 +53,9 @@ Atualize o Severino ou mova o arquivo:
   </data>
   <data name="Common_Cancel" xml:space="preserve">
     <value>Cancelar</value>
+  </data>
+  <data name="Common_Close" xml:space="preserve">
+    <value>Fechar</value>
   </data>
   <data name="Common_Copied" xml:space="preserve">
     <value>Copiado</value>
@@ -469,6 +472,30 @@ Atualize o Severino ou mova o arquivo:
   </data>
   <data name="Health_Down" xml:space="preserve">
     <value>Fora do ar</value>
+  </data>
+  <data name="Health_ErrorAt" xml:space="preserve">
+    <value>Erro {0} em {1}</value>
+  </data>
+  <data name="Health_Errors" xml:space="preserve">
+    <value>Respondendo com erro {0}</value>
+  </data>
+  <data name="Health_ErrorsTip" xml:space="preserve">
+    <value>A porta abre, mas pelo menos as últimas {0} respostas foram erros do servidor. Veja em Requisições.</value>
+  </data>
+  <data name="Health_FailingOne" xml:space="preserve">
+    <value>{0} está com erro</value>
+  </data>
+  <data name="Health_FailingOneText" xml:space="preserve">
+    <value>{0}: {1}.</value>
+  </data>
+  <data name="Health_Path" xml:space="preserve">
+    <value>Caminho de verificação</value>
+  </data>
+  <data name="Health_PathHint" xml:space="preserve">
+    <value>Opcional. O Severino pede esse caminho direto ao destino a cada 5 segundos e mostra a rota com erro quando a resposta não é 2xx nem 3xx. Sem ele, só confere se a porta abre e observa os erros que passam.</value>
+  </data>
+  <data name="Health_SilentAt" xml:space="preserve">
+    <value>Sem resposta em {0}</value>
   </data>
   <data name="Health_Up" xml:space="preserve">
     <value>Respondendo</value>
@@ -910,6 +937,12 @@ Atualize o Severino ou mova o arquivo:
   </data>
   <data name="RouteForm_StripPathHint" xml:space="preserve">
     <value>Ligado, {0}/pedidos chega ao destino como /pedidos.</value>
+  </data>
+  <data name="RouteForm_TargetPath" xml:space="preserve">
+    <value>Caminho no destino</value>
+  </data>
+  <data name="RouteForm_TargetPathHint" xml:space="preserve">
+    <value>Opcional. Entra na frente de toda requisição: com /v1, /pedidos chega ao app como /v1/pedidos.</value>
   </data>
   <data name="RouteForm_TurnOnInSettings" xml:space="preserve">
     <value>Ativar em Configurações</value>
@@ -2245,6 +2278,15 @@ Adicionar esses domínios às exceções do proxy? Eles entram na mesma lista de
   <data name="Health_PortsDown" xml:space="preserve">
     <value>Portas {0} sem resposta</value>
   </data>
+  <data name="Health_UpAtTip" xml:space="preserve">
+    <value>O app responde bem em {0}.</value>
+  </data>
+  <data name="Health_UpServiceTip" xml:space="preserve">
+    <value>As portas do destino aceitam conexões. Erros das portas HTTP também aparecem aqui.</value>
+  </data>
+  <data name="Health_UpTip" xml:space="preserve">
+    <value>A porta do destino aceita conexões. Para conferir também a resposta do app, defina um caminho de verificação na rota.</value>
+  </data>
   <data name="Wsl_Paused" xml:space="preserve">
     <value>Pausada com o Severino.</value>
   </data>
@@ -2316,5 +2358,125 @@ Adicionar esses domínios às exceções do proxy? Eles entram na mesma lista de
   </data>
   <data name="Source_Review" xml:space="preserve">
     <value>Escolher…</value>
+  </data>
+  <data name="AddressTest_AllGood" xml:space="preserve">
+    <value>Tudo certo</value>
+  </data>
+  <data name="AddressTest_Answer" xml:space="preserve">
+    <value>Resposta</value>
+  </data>
+  <data name="AddressTest_Certificate" xml:space="preserve">
+    <value>Certificado</value>
+  </data>
+  <data name="AddressTest_Copy" xml:space="preserve">
+    <value>Copiar resultado</value>
+  </data>
+  <data name="AddressTest_Failed" xml:space="preserve">
+    <value>falhou</value>
+  </data>
+  <data name="AddressTest_Field" xml:space="preserve">
+    <value>Endereço para testar</value>
+  </data>
+  <data name="AddressTest_Hint" xml:space="preserve">
+    <value>Uma rota, um serviço, um nome do DNS ou qualquer endereço. Para uma porta, escreva nome:5432. A última etapa faz uma requisição GET.</value>
+  </data>
+  <data name="AddressTest_Invalid" xml:space="preserve">
+    <value>Escreva um endereço como meuapp.sev ou banco.interno:5432.</value>
+  </data>
+  <data name="AddressTest_Menu" xml:space="preserve">
+    <value>Testar</value>
+  </data>
+  <data name="AddressTest_Name" xml:space="preserve">
+    <value>Nome</value>
+  </data>
+  <data name="AddressTest_NameOnly" xml:space="preserve">
+    <value>O nome está certo; nenhuma porta foi testada</value>
+  </data>
+  <data name="AddressTest_Ok" xml:space="preserve">
+    <value>certo</value>
+  </data>
+  <data name="AddressTest_Port" xml:space="preserve">
+    <value>Porta</value>
+  </data>
+  <data name="AddressTest_Resolution" xml:space="preserve">
+    <value>IP no Windows</value>
+  </data>
+  <data name="AddressTest_Run" xml:space="preserve">
+    <value>Testar</value>
+  </data>
+  <data name="AddressTest_SettingsHint" xml:space="preserve">
+    <value>Segue um nome passo a passo, do Windows até o app, e diz onde ele para.</value>
+  </data>
+  <data name="AddressTest_Skipped" xml:space="preserve">
+    <value>não testado</value>
+  </data>
+  <data name="AddressTest_StoppedAt" xml:space="preserve">
+    <value>O problema está em: {0}</value>
+  </data>
+  <data name="AddressTest_Target" xml:space="preserve">
+    <value>Destino</value>
+  </data>
+  <data name="AddressTest_Title" xml:space="preserve">
+    <value>Testar endereço</value>
+  </data>
+  <data name="AddressTest_Warning" xml:space="preserve">
+    <value>aviso</value>
+  </data>
+  <data name="AddressTest_WithWarnings" xml:space="preserve">
+    <value>Chega lá, com um aviso</value>
+  </data>
+  <data name="Restore_Added" xml:space="preserve">
+    <value>Volta</value>
+  </data>
+  <data name="Restore_AddedMany" xml:space="preserve">
+    <value>{0} voltam</value>
+  </data>
+  <data name="Restore_AddedOne" xml:space="preserve">
+    <value>1 volta</value>
+  </data>
+  <data name="Restore_Button" xml:space="preserve">
+    <value>Voltar para esta versão</value>
+  </data>
+  <data name="Restore_Changed" xml:space="preserve">
+    <value>Volta a ser como era</value>
+  </data>
+  <data name="Restore_ChangedMany" xml:space="preserve">
+    <value>{0} mudam</value>
+  </data>
+  <data name="Restore_ChangedOne" xml:space="preserve">
+    <value>1 muda</value>
+  </data>
+  <data name="Restore_Done" xml:space="preserve">
+    <value>Pronto. Para desfazer, abra as versões anteriores de novo: a de agora há pouco é a primeira da lista.</value>
+  </data>
+  <data name="Restore_Empty" xml:space="preserve">
+    <value>Ainda não há nenhuma versão diferente da atual.</value>
+  </data>
+  <data name="Restore_Lead" xml:space="preserve">
+    <value>Cada versão é como estava logo antes da mudança feita naquela hora. Voltar traz as rotas, os serviços, o DNS e os ambientes da versão; portas, tema e outras configurações ficam.</value>
+  </data>
+  <data name="Restore_Open" xml:space="preserve">
+    <value>Ver versões</value>
+  </data>
+  <data name="Restore_Removed" xml:space="preserve">
+    <value>Sai</value>
+  </data>
+  <data name="Restore_RemovedMany" xml:space="preserve">
+    <value>{0} saem</value>
+  </data>
+  <data name="Restore_RemovedOne" xml:space="preserve">
+    <value>1 sai</value>
+  </data>
+  <data name="Restore_SettingsHint" xml:space="preserve">
+    <value>O Severino guarda uma cópia das rotas, dos serviços e do DNS antes de cada mudança.</value>
+  </data>
+  <data name="Restore_Title" xml:space="preserve">
+    <value>Versões anteriores</value>
+  </data>
+  <data name="Restore_Today" xml:space="preserve">
+    <value>Hoje, {0}</value>
+  </data>
+  <data name="Restore_Yesterday" xml:space="preserve">
+    <value>Ontem, {0}</value>
   </data>
 </root>

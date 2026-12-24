@@ -151,6 +151,9 @@ public sealed record RouteEntry
     /// <summary>A tray notice when the target stops answering, and when it is back.</summary>
     public bool NotifyHealth { get; set; }
 
+    /// <summary>"/health", asked now and then: the target is well only while it answers 2xx or 3xx there. Empty to only open the port.</summary>
+    public string HealthPath { get; set; } = "";
+
     /// <summary>CORS, headers, delay and simulated failure, applied by the proxy on the way.</summary>
     public TrafficRules Rules { get; set; } = new();
 

@@ -355,6 +355,15 @@
 
 
             <ui:TextBlock Margin="0,16,0,8" FontTypography="BodyStrong" Text="{x:Static res:Strings.Settings_Maintenance}" />
+            <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon Stethoscope24}">
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <ui:TextBlock Text="{x:Static res:Strings.AddressTest_Title}" />
+                        <ui:TextBlock Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontTypography="Caption" TextWrapping="Wrap" Text="{x:Static res:Strings.AddressTest_SettingsHint}" />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <ui:Button Content="{x:Static res:Strings.AddressTest_Run}" Command="{Binding TestAddressCommand}" />
+            </ui:CardControl>
             <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon Folder24}">
                 <ui:CardControl.Header>
                     <StackPanel>
@@ -384,7 +393,17 @@
                     <ui:Button Content="{x:Static res:Strings.Common_Export}" Command="{Binding ExportBackupCommand}" />
                     <ui:Button Margin="8,0,0,0" Content="{x:Static res:Strings.Common_Import}" Command="{Binding ImportBackupCommand}" />
                 </StackPanel>
-            </ui:CardControl>            <!-- Project files (severino.json): opened from here or dropped on the window, applied after a preview. -->
+            </ui:CardControl>
+            <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon History24}">
+                <ui:CardControl.Header>
+                    <StackPanel>
+                        <ui:TextBlock Text="{x:Static res:Strings.Restore_Title}" />
+                        <ui:TextBlock Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontTypography="Caption" TextWrapping="Wrap" Text="{x:Static res:Strings.Restore_SettingsHint}" />
+                    </StackPanel>
+                </ui:CardControl.Header>
+                <ui:Button Content="{x:Static res:Strings.Restore_Open}" Command="{Binding RestoreCommand}" />
+            </ui:CardControl>
+            <!-- Project files (severino.json): opened from here or dropped on the window, applied after a preview. -->
             <ui:CardControl Margin="0,0,0,4" Icon="{ui:SymbolIcon DocumentBulletList24}" Visibility="{Binding Projects, Converter={StaticResource NullToCollapsed}}">
                 <ui:CardControl.Header>
                     <StackPanel>

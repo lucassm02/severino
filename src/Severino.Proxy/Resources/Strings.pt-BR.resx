@@ -192,4 +192,187 @@
   <data name="Tls_ServiceOff" xml:space="preserve">
     <value>O HTTPS está desligado no serviço {0}. Ligue no serviço ou chame com http://.</value>
   </data>
+  <data name="Test_AnotherPort" xml:space="preserve">
+    <value>{0} é uma rota, mas a porta {1} não é do Severino: vai direto ao programa que estiver nela.</value>
+  </data>
+  <data name="Test_AnotherPortAdvice" xml:space="preserve">
+    <value>Para passar pela rota, use {0} sem a porta.</value>
+  </data>
+  <data name="Test_Answers" xml:space="preserve">
+    <value>Respondeu {0} em {1} ms.</value>
+  </data>
+  <data name="Test_AppAsksLogin" xml:space="preserve">
+    <value>O app está ao alcance, e pede o login dele.</value>
+  </data>
+  <data name="Test_AsksPassword" xml:space="preserve">
+    <value>Respondeu {0}: a rota pede senha ou cabeçalho, e o teste para nela.</value>
+  </data>
+  <data name="Test_ClientError" xml:space="preserve">
+    <value>Respondeu {0} em {1} ms para {2}.</value>
+  </data>
+  <data name="Test_ClientErrorAdvice" xml:space="preserve">
+    <value>O app está ao alcance, mas recusou esse caminho. Tente um que exista.</value>
+  </data>
+  <data name="Test_FolderAdvice" xml:space="preserve">
+    <value>Gere o site, ou escolha outra pasta na rota.</value>
+  </data>
+  <data name="Test_FolderMissing" xml:space="preserve">
+    <value>A pasta {0} não existe.</value>
+  </data>
+  <data name="Test_FolderOk" xml:space="preserve">
+    <value>A pasta {0} existe.</value>
+  </data>
+  <data name="Test_ForwardAdvice" xml:space="preserve">
+    <value>Veja o estado do port-forward em Serviços, e se o pod está rodando.</value>
+  </data>
+  <data name="Test_ForwardDown" xml:space="preserve">
+    <value>O port-forward em {0} não chega ao pod.</value>
+  </data>
+  <data name="Test_HttpsOff" xml:space="preserve">
+    <value>O HTTPS está desligado no Severino.</value>
+  </data>
+  <data name="Test_HttpsOffAdvice" xml:space="preserve">
+    <value>Ligue em Configurações, ou use http://.</value>
+  </data>
+  <data name="Test_IsDns" xml:space="preserve">
+    <value>Entrada DNS: {0} é {1}. O tráfego vai direto para lá, sem passar pelo Severino.</value>
+  </data>
+  <data name="Test_IsRoute" xml:space="preserve">
+    <value>Rota {0}, para {1}.</value>
+  </data>
+  <data name="Test_IsService" xml:space="preserve">
+    <value>Serviço {0}, porta {1}, para {2}.</value>
+  </data>
+  <data name="Test_MaybeSimulated" xml:space="preserve">
+    <value>Respondeu erro {0}, o mesmo que esse nome simula.</value>
+  </data>
+  <data name="Test_MaybeSimulatedAdvice" xml:space="preserve">
+    <value>A falha simulada está ligada nas regras. Desligue para ver a resposta do app.</value>
+  </data>
+  <data name="Test_NoAnswer" xml:space="preserve">
+    <value>Conectou, mas não houve resposta em {0} segundos.</value>
+  </data>
+  <data name="Test_NoAnswerAdvice" xml:space="preserve">
+    <value>O app pode estar ocupado, ou parado num breakpoint.</value>
+  </data>
+  <data name="Test_NoCertificate" xml:space="preserve">
+    <value>Não há certificado para {0}.</value>
+  </data>
+  <data name="Test_NoEnvironmentAdvice" xml:space="preserve">
+    <value>Nenhum ambiente está ativo. Escolha {0} para usar esse nome.</value>
+  </data>
+  <data name="Test_NoPort" xml:space="preserve">
+    <value>Nenhuma porta para testar. Escreva depois do nome, como {0}:5432.</value>
+  </data>
+  <data name="Test_NoRouteForPath" xml:space="preserve">
+    <value>{0} tem rotas, mas nenhuma atende {1}.</value>
+  </data>
+  <data name="Test_NoRouteForPathAdvice" xml:space="preserve">
+    <value>Crie uma rota para esse caminho, ou uma para o domínio todo.</value>
+  </data>
+  <data name="Test_NotCoveredAdvice" xml:space="preserve">
+    <value>Confira se o HTTPS está ligado para esse nome, e reemita a CA em Configurações se ela não o cobrir.</value>
+  </data>
+  <data name="Test_NotFound" xml:space="preserve">
+    <value>O Windows não encontra {0}.</value>
+  </data>
+  <data name="Test_NotFoundAdvice" xml:space="preserve">
+    <value>Confira a grafia, a VPN e o DNS da rede.</value>
+  </data>
+  <data name="Test_NotHere" xml:space="preserve">
+    <value>{0} não está no Severino. O teste segue como qualquer programa faria.</value>
+  </data>
+  <data name="Test_NotHttp" xml:space="preserve">
+    <value>A porta {0} abriu, mas não respondeu em HTTP.</value>
+  </data>
+  <data name="Test_NotHttpAdvice" xml:space="preserve">
+    <value>O programa pode falar outro protocolo, ou esperar HTTPS.</value>
+  </data>
+  <data name="Test_NotInHostsAdvice" xml:space="preserve">
+    <value>O nome não chegou ao Windows como está no Severino. Veja o estado do hosts na barra de status, e se outra linha do arquivo hosts tem o mesmo nome.</value>
+  </data>
+  <data name="Test_NotTrusted" xml:space="preserve">
+    <value>O Windows não confia no certificado.</value>
+  </data>
+  <data name="Test_NotTrustedAdvice" xml:space="preserve">
+    <value>Reemita a CA em Configurações e aceite o aviso do Windows.</value>
+  </data>
+  <data name="Test_Off" xml:space="preserve">
+    <value>{0} está desligado no Severino.</value>
+  </data>
+  <data name="Test_OffAdvice" xml:space="preserve">
+    <value>Ligue na lista e teste de novo.</value>
+  </data>
+  <data name="Test_OtherEnvironment" xml:space="preserve">
+    <value>{0} é do ambiente {1}, que não é o ativo.</value>
+  </data>
+  <data name="Test_OtherEnvironmentAdvice" xml:space="preserve">
+    <value>O ativo é {0}. Troque para {1} para usar esse nome.</value>
+  </data>
+  <data name="Test_OtherName" xml:space="preserve">
+    <value>O certificado é de outro nome, e não de {0}.</value>
+  </data>
+  <data name="Test_Paused" xml:space="preserve">
+    <value>O Severino está pausado: os nomes e as portas dele estão desligados.</value>
+  </data>
+  <data name="Test_PausedAdvice" xml:space="preserve">
+    <value>Retome na barra de status ou na bandeja.</value>
+  </data>
+  <data name="Test_PortClosed" xml:space="preserve">
+    <value>Nada responde na porta {0} em {1}.</value>
+  </data>
+  <data name="Test_PortClosedAdvice" xml:space="preserve">
+    <value>Confira se o programa está rodando, a porta, o firewall e a VPN.</value>
+  </data>
+  <data name="Test_PortOpen" xml:space="preserve">
+    <value>A porta {0} responde em {1}.</value>
+  </data>
+  <data name="Test_ProxyPortAdvice" xml:space="preserve">
+    <value>O Severino não conseguiu abrir a porta dele. A barra de status diz quem está nela; também dá para usar outra em Configurações.</value>
+  </data>
+  <data name="Test_Redirects" xml:space="preserve">
+    <value>Respondeu {0} em {1} ms, mandando para {2}.</value>
+  </data>
+  <data name="Test_Resolves" xml:space="preserve">
+    <value>O Windows leva {0} para {1}.</value>
+  </data>
+  <data name="Test_RouteHttpsOffAdvice" xml:space="preserve">
+    <value>O HTTPS está desligado nesta rota. Ligue na rota, ou use http://.</value>
+  </data>
+  <data name="Test_ServerError" xml:space="preserve">
+    <value>Respondeu erro {0} em {1} ms.</value>
+  </data>
+  <data name="Test_ServerErrorAdvice" xml:space="preserve">
+    <value>O caminho está certo: o erro é do app. Veja os detalhes em Requisições e o log do app.</value>
+  </data>
+  <data name="Test_ServiceNoPort" xml:space="preserve">
+    <value>O serviço {0} não tem a porta {1}. Tem: {2}.</value>
+  </data>
+  <data name="Test_ServiceNoPortAdvice" xml:space="preserve">
+    <value>Escreva uma dessas portas depois do nome, ou acrescente a que falta no serviço.</value>
+  </data>
+  <data name="Test_ServicePortAdvice" xml:space="preserve">
+    <value>O Severino não conseguiu abrir essa porta do serviço. Outro programa pode estar nela: veja o aviso em Serviços.</value>
+  </data>
+  <data name="Test_TargetAdvice" xml:space="preserve">
+    <value>Inicie o app, ou corrija o destino no Severino.</value>
+  </data>
+  <data name="Test_TargetDown" xml:space="preserve">
+    <value>Nada responde em {0}.</value>
+  </data>
+  <data name="Test_TargetUp" xml:space="preserve">
+    <value>O app aceita conexões em {0}.</value>
+  </data>
+  <data name="Test_Trusted" xml:space="preserve">
+    <value>O Windows confia no certificado, válido até {0}.</value>
+  </data>
+  <data name="Test_WindowsProxy" xml:space="preserve">
+    <value>O Windows leva {0} para {1}, mas os navegadores mandam esse nome para o proxy do Windows ({2}).</value>
+  </data>
+  <data name="Test_WindowsProxyAdvice" xml:space="preserve">
+    <value>Acrescente a exceção que o Severino oferece na barra de status.</value>
+  </data>
+  <data name="Test_WrongIp" xml:space="preserve">
+    <value>O Windows leva {0} para {1}, e deveria ser {2}.</value>
+  </data>
 </root>
