@@ -101,3 +101,27 @@ O agente na distro (5), junto com a detecção do modo de rede (1): no modo espe
 - **CA confiável nas ferramentas do Windows:** Node (`NODE_EXTRA_CA_CERTS`), Python (`REQUESTS_CA_BUNDLE`), Git e Java.
 - **Limitar a velocidade da rota**, para simular 3G.
 - **Frames de WebSocket** nos detalhes da requisição.
+
+## Conforto da interface
+
+Registrado em 2026-12-24, a partir da [análise de uso](analise-protocolos-e-uso.md). A janela e os atalhos são pequenos e vêm primeiro, se o pacote for escolhido.
+
+- **Lembrar o tamanho e a posição da janela.** Hoje ela abre sempre em 880×560, pequena para Requisições com detalhes.
+- **Atalhos de teclado:** Ctrl+N, Ctrl+F e trocar de aba.
+- **Listas longas:** recolher grupos, reordenar e agir sobre vários itens de uma vez.
+- **Dividir as Configurações**, que são uma página única e longa.
+- **PowerShell:** criar serviços e ler Requisições. Hoje o módulo só lista serviços.
+
+## DNS
+
+Registrado em 2026-12-24, a partir da [análise geral](analise-2026-12.md).
+
+- **Cadastro em lote:** colar linhas no formato do hosts, com prévia e conflitos.
+- **Grupos**, como nas rotas.
+- **Adotar uma linha de fora**, escrita à mão no hosts, uma a uma e com prévia. Muda a decisão da [Fase 6](specs/fase-6-dns-e-extras.md) de não importar nada.
+- **Encaminhar um sufixo** para um servidor DNS, como `*.interno` para o da VPN, pelas regras NRPT que o Helper já cria. Exige UAC e revisão de segurança.
+
+## Distribuição
+
+- **winget:** já tem rascunho na [Fase 8](specs/fase-8-winget.md), à espera de aprovação.
+- **Assinar o instalador**, para o SmartScreen parar de avisar: as opções estão em "Provar a origem do instalador", na seção [Segurança](#segurança).
