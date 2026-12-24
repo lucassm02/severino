@@ -257,15 +257,6 @@
 
       <div class="janela-par">
         <div class="janela-texto">
-          <h3>Errou o tipo? Ele avisa.</h3>
-          <p>Uma rota para a 5432 nunca abriria no navegador. O Severino reconhece a porta do PostgreSQL e oferece criar um serviço com o que você já digitou.</p>
-        </div>
-        <img class="captura captura-estreita" src="../assets/app-editor.png" width="1080" height="1298" loading="lazy"
-             alt="O formulário Nova rota com banco.sev para localhost:5432 e o aviso: 5432 é a porta do PostgreSQL, que não fala HTTP, com o botão Criar como serviço.">
-      </div>
-
-      <div class="janela-par">
-        <div class="janela-texto">
           <h3>Cada requisição, na hora em que chega</h3>
           <p>A que travou aparece esperando, com há quanto tempo. O HTTPS que falhou diz o motivo. E a que veio do WSL traz o selo. Busque por caminho, nome ou status. Fica só na memória: nada vai para o disco.</p>
         </div>
@@ -273,23 +264,26 @@
              alt="A aba Requisições, com a busca e os filtros por nome e status: uma chamada a meuapp.sev aguardando, um HTTPS que falhou em admin.meuapp.sev com o motivo, chamadas a pedidos.loja com o selo WSL, um WebSocket aberto e conexões TCP para postgres.database e redis.cache.">
       </div>
 
-      <div class="janela-par">
-        <div class="janela-texto">
+      <ul class="janela-trio">
+        <li>
+          <h3>Errou o tipo? Ele avisa.</h3>
+          <p>Uma rota para a 5432 nunca abriria no navegador. O Severino reconhece a porta do PostgreSQL e oferece criar um serviço com o que você já digitou.</p>
+          <img class="captura" src="../assets/app-editor.png" width="1080" height="1298" loading="lazy"
+               alt="O formulário Nova rota com banco.sev para localhost:5432 e o aviso: 5432 é a porta do PostgreSQL, que não fala HTTP, com o botão Criar como serviço.">
+        </li>
+        <li>
           <h3>Serviço que fala HTTP ganha o que as rotas têm</h3>
           <p>Marque HTTP na porta e ela passa pelo porteiro: HTTPS da sua CA, CORS, cabeçalhos e falhas simuladas, e cada chamada em Requisições. O Host do app continua chegando ao cluster.</p>
-        </div>
-        <img class="captura captura-estreita" src="../assets/app-servico-http.png" width="1080" height="1664" loading="lazy"
-             alt="O formulário Editar serviço de pedidos: a porta 80 para gateway.k8s:30080 marcada como HTTP, e a seção HTTP e HTTPS com Usar HTTPS ligado: https://pedidos vai para a porta 80.">
-      </div>
-
-      <div class="janela-par">
-        <div class="janela-texto">
+          <img class="captura" src="../assets/app-servico-http.png" width="1080" height="1664" loading="lazy"
+               alt="O formulário Editar serviço de pedidos: a porta 80 para gateway.k8s:30080 marcada como HTTP, e a seção HTTP e HTTPS com Usar HTTPS ligado: https://pedidos vai para a porta 80.">
+        </li>
+        <li>
           <h3>Senha na porta, quando você quiser</h3>
           <p>Para testar o app como o staging protege: a tela de senha do próprio Severino com sessão, Basic Auth ou um cabeçalho como X-Api-Key. Só ficam hashes, nunca a senha.</p>
-        </div>
-        <img class="captura captura-estreita" src="../assets/app-login.png" width="1200" height="1520" loading="lazy"
-             alt="A tela de entrada do Severino para admin.meuapp.sev, com o porteiro, os campos de usuário e senha e o botão Entrar.">
-      </div>
+          <img class="captura" src="../assets/app-login.png" width="1200" height="1520" loading="lazy"
+               alt="A tela de entrada do Severino para admin.meuapp.sev, com o porteiro, os campos de usuário e senha e o botão Entrar.">
+        </li>
+      </ul>
     </section>
 
     <section class="servicos" id="servicos" aria-labelledby="servicos-titulo">
@@ -319,9 +313,11 @@ app=&gt;</code></pre>
     <section class="mais" aria-labelledby="mais-titulo">
       <h2 id="mais-titulo">E as miudezas que fazem diferença</h2>
       <ul class="mais-lista">
-        <li>
-          <h3>Pelo terminal</h3>
-          <p>Um módulo PowerShell fala com o app aberto, com as mesmas regras das telas.</p>
+        <li class="mais-largo">
+          <div>
+            <h3>Pelo terminal</h3>
+            <p>Um módulo PowerShell fala com o app aberto, com as mesmas regras das telas.</p>
+          </div>
           <pre class="terminal" aria-label="Exemplo no PowerShell"><code><span class="prompt">PS&gt;</span> New-SeverinoRoute api.sev http://localhost:8080 -Https
 <span class="prompt">PS&gt;</span> Set-SeverinoDns banco.interno 10.0.0.8
 <span class="prompt">PS&gt;</span> Disable-SeverinoRoute -Group meuapp</code></pre>

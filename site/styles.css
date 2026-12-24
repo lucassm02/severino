@@ -68,7 +68,7 @@ h2 {
   font-weight: 750;
   font-variation-settings: "wdth" 88;
   letter-spacing: -0.015em;
-  max-width: 22ch;
+  max-width: 32ch;
 }
 
 h3 {
@@ -84,6 +84,22 @@ p { margin: 0; }
   font-size: 1.25rem;
   color: var(--texto-suave);
   max-width: 60ch;
+}
+
+/* Every section shares the same two edges. A line between two of them stops there too. */
+.apresentacao, .onde, .como, .seguranca { position: relative; }
+.apresentacao::before, .onde::before, .como::before, .seguranca::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: var(--gutter);
+  right: var(--gutter);
+  border-top: 1px solid var(--linha);
+}
+/* The bands with a colour of their own go from side to side, with the content on the same edges. */
+.janela, .perguntas, .baixar {
+  padding-left: max(var(--gutter), calc((100% - var(--largura)) / 2 + var(--gutter)));
+  padding-right: max(var(--gutter), calc((100% - var(--largura)) / 2 + var(--gutter)));
 }
 
 /* Buttons: one colour for the one thing to do. */
@@ -274,7 +290,6 @@ p { margin: 0; }
 
 @media (max-width: 900px) {
   .abertura { grid-template-columns: minmax(0, 1fr); }
-  .quadro-moldura { max-width: 560px; }
 }
 
 /* ---------- The intro, playing on a framed screen in the lobby ---------- */
@@ -283,7 +298,6 @@ p { margin: 0; }
   max-width: var(--largura);
   margin: 0 auto;
   padding: clamp(56px, 8vw, 96px) var(--gutter);
-  border-top: 1px solid var(--linha);
 }
 
 /* Same wooden frame as the board up top, so it reads as part of the lobby, not a player. */
@@ -351,9 +365,7 @@ p { margin: 0; }
   max-width: var(--largura);
   margin: 0 auto;
   padding: clamp(56px, 8vw, 96px) var(--gutter);
-  border-top: 1px solid var(--linha);
 }
-.onde h2 { max-width: 24ch; }
 
 .onde-lista {
   list-style: none;
@@ -395,7 +407,6 @@ p { margin: 0; }
   max-width: var(--largura);
   margin: 0 auto;
   padding: clamp(56px, 8vw, 104px) var(--gutter);
-  border-top: 1px solid var(--linha);
 }
 
 .passos {
@@ -405,10 +416,17 @@ p { margin: 0; }
   padding: 0;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: clamp(28px, 4vw, 48px);
+  gap: 12px clamp(24px, 3vw, 36px);
 }
 
-.passos li { counter-increment: passo; display: flex; flex-direction: column; gap: 12px; }
+/* Number, title, text and example on the rows of the list, so the three examples start together. */
+.passos li {
+  counter-increment: passo;
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 4;
+  align-items: start;
+}
 .passos li::before {
   content: counter(passo);
   font-family: var(--display);
@@ -470,6 +488,7 @@ p { margin: 0; }
 
 @media (max-width: 860px) {
   .passos { grid-template-columns: minmax(0, 1fr); }
+  .passos li + li { margin-top: 28px; }
 }
 
 /* ---------- The app window, on the uniform's navy ---------- */
@@ -477,9 +496,9 @@ p { margin: 0; }
 .janela {
   background: var(--farda);
   color: #e8eef7;
-  padding: clamp(56px, 8vw, 104px) var(--gutter);
+  padding-top: clamp(56px, 8vw, 104px);
+  padding-bottom: clamp(56px, 8vw, 104px);
 }
-.janela > * { max-width: var(--largura); margin-left: auto; margin-right: auto; }
 .janela h2, .janela h3 { color: #fff; }
 .janela-texto p { margin-top: 16px; max-width: 58ch; color: #c5d3e6; font-size: 1.1875rem; }
 
@@ -487,23 +506,42 @@ p { margin: 0; }
   border-radius: 10px;
   box-shadow: 0 30px 60px -20px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.08);
 }
-.captura-grande { margin-top: 48px; width: 100%; }
-
 .janela-par {
   margin-top: clamp(56px, 7vw, 88px);
   display: grid;
-  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
-  gap: clamp(28px, 5vw, 64px);
-  align-items: center;
+  grid-template-columns: minmax(0, 0.75fr) minmax(0, 1.25fr);
+  gap: clamp(28px, 5vw, 56px);
+  align-items: start;
 }
-.captura-estreita { width: 100%; max-width: min(460px, 100%); justify-self: center; }
-@media (max-width: 860px) {
-  .janela-par { grid-template-columns: minmax(0, 1fr); }
+
+/* The tall windows, side by side: the texts share a row, and so do the pictures, cut to one height. */
+.janela-trio {
+  list-style: none;
+  margin: clamp(56px, 7vw, 88px) 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px clamp(24px, 3vw, 36px);
+}
+.janela-trio li { display: grid; grid-template-rows: subgrid; grid-row: span 3; align-items: start; }
+.janela-trio p { color: #c5d3e6; }
+.janela-trio .captura {
+  margin-top: 16px;
+  width: 100%;
+  aspect-ratio: 5 / 6;
+  object-fit: cover;
+  object-position: top;
+}
+
+@media (max-width: 900px) {
+  .janela-par, .janela-trio { grid-template-columns: minmax(0, 1fr); }
+  .janela-trio li + li { margin-top: 44px; }
+  .janela-trio .captura { max-width: 460px; }
 }
 
 /* Rotas, Serviços, DNS: tabs with JS; without it, the three panels one after the other. */
 .abas { margin-top: 44px; }
-.abas-lista { display: flex; gap: 6px; border-bottom: 1px solid rgb(255 255 255 / 0.16); }
+.abas-lista { display: flex; gap: 32px; border-bottom: 1px solid rgb(255 255 255 / 0.16); }
 .abas-lista[hidden] { display: none; }
 .abas-lista button {
   font: inherit;
@@ -514,7 +552,7 @@ p { margin: 0; }
   background: none;
   border: 0;
   border-bottom: 3px solid transparent;
-  padding: 12px 18px 10px;
+  padding: 12px 0 10px;
   margin-bottom: -1px;
   cursor: pointer;
 }
@@ -551,28 +589,39 @@ p { margin: 0; }
   margin: 40px 0 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 40px clamp(28px, 5vw, 64px);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 40px clamp(24px, 3vw, 36px);
 }
 .mais-lista li { border-top: 3px solid var(--farda); padding-top: 18px; }
 .mais-lista p { margin-top: 10px; color: var(--texto-suave); }
 .mais-lista strong { color: var(--farda); font-weight: 600; }
-.mais-lista .terminal { margin-top: 16px; font-size: 0.8rem; }
+/* The one with an example takes the whole row: text on one side, terminal on the other. */
+.mais-lista .mais-largo {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: start;
+}
+.mais-lista .mais-largo .terminal { grid-column: span 2; }
 
 @media (max-width: 860px) {
-  .mais-lista { grid-template-columns: minmax(0, 1fr); }
+  .mais-lista, .mais-lista .mais-largo { grid-template-columns: minmax(0, 1fr); }
+  .mais-lista .mais-largo { row-gap: 16px; }
+  .mais-lista .mais-largo .terminal { grid-column: auto; }
 }
 
 /* ---------- FAQ ---------- */
 
 .perguntas {
   background: #e2e8f1;
-  padding: clamp(56px, 8vw, 104px) max(var(--gutter), calc((100% - var(--largura)) / 2 + var(--gutter)));
+  padding-top: clamp(56px, 8vw, 104px);
+  padding-bottom: clamp(56px, 8vw, 104px);
 }
 
-.perguntas-lista { margin-top: 36px; max-width: 820px; }
-.perguntas details { border-top: 1px solid var(--linha); }
-.perguntas details:last-child { border-bottom: 1px solid var(--linha); }
+.perguntas-lista { margin-top: 36px; }
+/* The paper's line would vanish on this darker band. */
+.perguntas details { border-top: 1px solid #b9c6d8; }
+.perguntas details:last-child { border-bottom: 1px solid #b9c6d8; }
 .perguntas summary {
   cursor: pointer;
   list-style: none;
@@ -587,7 +636,7 @@ p { margin: 0; }
 .perguntas summary::after {
   content: "+";
   position: absolute;
-  right: 6px;
+  right: 0;
   top: 50%;
   transform: translateY(-50%);
   font-size: 1.6rem;
@@ -595,7 +644,7 @@ p { margin: 0; }
   color: var(--quepe);
 }
 .perguntas details[open] summary::after { content: "−"; }
-.perguntas details p { padding: 0 0 20px; max-width: 62ch; color: var(--texto-suave); }
+.perguntas details p { padding: 0 0 20px; max-width: 75ch; color: var(--texto-suave); }
 
 /* ---------- Services ---------- */
 
@@ -641,20 +690,19 @@ p { margin: 0; }
   max-width: var(--largura);
   margin: 0 auto;
   padding: clamp(56px, 8vw, 104px) var(--gutter);
-  border-top: 1px solid var(--linha);
 }
 
 .lista-seguranca { margin: 40px 0 0; display: grid; gap: 0; }
 .lista-seguranca > div {
   display: grid;
-  grid-template-columns: minmax(150px, 0.3fr) minmax(0, 1fr);
+  grid-template-columns: minmax(150px, 0.33fr) minmax(0, 1fr);
   gap: 24px;
   padding: 22px 0;
   border-top: 1px solid var(--linha);
 }
 .lista-seguranca > div:last-child { border-bottom: 1px solid var(--linha); }
 .lista-seguranca dt { font-family: var(--display); font-weight: 700; font-size: 1.25rem; }
-.lista-seguranca dd { margin: 0; max-width: 62ch; color: var(--texto-suave); }
+.lista-seguranca dd { margin: 0; max-width: 75ch; color: var(--texto-suave); }
 
 @media (max-width: 640px) {
   .lista-seguranca > div { grid-template-columns: minmax(0, 1fr); gap: 6px; }
@@ -665,14 +713,15 @@ p { margin: 0; }
 .baixar {
   background: var(--quepe);
   color: #e8eef7;
-  padding: clamp(56px, 8vw, 96px) var(--gutter);
+  padding-top: clamp(56px, 8vw, 96px);
+  padding-bottom: clamp(56px, 8vw, 96px);
   display: grid;
-  grid-template-columns: auto minmax(0, 640px);
-  justify-content: center;
+  grid-template-columns: minmax(0, 680px) auto;
+  justify-content: space-between;
   align-items: center;
   gap: clamp(28px, 5vw, 64px);
 }
-.baixar img { width: clamp(140px, 18vw, 200px); filter: drop-shadow(0 14px 20px rgb(0 0 0 / 0.35)); }
+.baixar img { order: 1; width: clamp(140px, 22vw, 260px); filter: drop-shadow(0 14px 20px rgb(0 0 0 / 0.35)); }
 .baixar h2 { color: #fff; }
 .baixar p { margin-top: 16px; color: #d3dff0; }
 .baixar .botao { margin-top: 28px; }
@@ -681,6 +730,7 @@ p { margin: 0; }
 
 @media (max-width: 720px) {
   .baixar { grid-template-columns: minmax(0, 1fr); }
+  .baixar img { order: 0; }
 }
 
 /* ---------- 404 ---------- */

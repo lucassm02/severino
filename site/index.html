@@ -275,15 +275,6 @@
 
       <div class="janela-par">
         <div class="janela-texto">
-          <h3>Picked the wrong kind? He tells you.</h3>
-          <p>A route to 5432 would never open in a browser. Severino recognizes PostgreSQL's port and offers to create a service from what you already typed.</p>
-        </div>
-        <img class="captura captura-estreita" src="assets/en/app-editor.png" width="1080" height="1336" loading="lazy"
-             alt="The New route form with banco.sev to localhost:5432 and the hint: 5432 is PostgreSQL's port, which does not speak HTTP, with the Create as a service button.">
-      </div>
-
-      <div class="janela-par">
-        <div class="janela-texto">
           <h3>Every request, the moment it arrives</h3>
           <p>One that hangs shows up waiting, and for how long. HTTPS that failed says why. And one from WSL carries the badge. Search by path, name or status. It stays in memory only: nothing goes to disk.</p>
         </div>
@@ -291,23 +282,26 @@
              alt="The Requests tab, with the search box and the filters by name and status: a call to meuapp.sev waiting, HTTPS that failed on admin.meuapp.sev with the reason, calls to pedidos.loja with the WSL badge, an open WebSocket and TCP connections to postgres.database and redis.cache.">
       </div>
 
-      <div class="janela-par">
-        <div class="janela-texto">
+      <ul class="janela-trio">
+        <li>
+          <h3>Picked the wrong kind? He tells you.</h3>
+          <p>A route to 5432 would never open in a browser. Severino recognizes PostgreSQL's port and offers to create a service from what you already typed.</p>
+          <img class="captura" src="assets/en/app-editor.png" width="1080" height="1336" loading="lazy"
+               alt="The New route form with banco.sev to localhost:5432 and the hint: 5432 is PostgreSQL's port, which does not speak HTTP, with the Create as a service button.">
+        </li>
+        <li>
           <h3>Services that speak HTTP get what routes have</h3>
           <p>Tick HTTP on the port and it goes through the doorman: HTTPS from your CA, CORS, headers and simulated failures, and every call in Requests. The app's Host still reaches the cluster.</p>
-        </div>
-        <img class="captura captura-estreita" src="assets/en/app-servico-http.png" width="1080" height="1664" loading="lazy"
-             alt="The Edit service form for pedidos: port 80 to gateway.k8s:30080 marked HTTP, and the HTTP and HTTPS section with Use HTTPS on: https://pedidos goes to port 80.">
-      </div>
-
-      <div class="janela-par">
-        <div class="janela-texto">
+          <img class="captura" src="assets/en/app-servico-http.png" width="1080" height="1664" loading="lazy"
+               alt="The Edit service form for pedidos: port 80 to gateway.k8s:30080 marked HTTP, and the HTTP and HTTPS section with Use HTTPS on: https://pedidos goes to port 80.">
+        </li>
+        <li>
           <h3>A password at the door, when you want one</h3>
           <p>To try an app the way staging protects it: Severino's own login page with a session, Basic Auth, or a header like X-Api-Key. Only hashes are kept, never the password.</p>
-        </div>
-        <img class="captura captura-estreita" src="assets/en/app-login.png" width="1200" height="1520" loading="lazy"
-             alt="Severino's sign-in page for admin.meuapp.sev, with the doorman, the user and password fields and the Sign in button.">
-      </div>
+          <img class="captura" src="assets/en/app-login.png" width="1200" height="1520" loading="lazy"
+               alt="Severino's sign-in page for admin.meuapp.sev, with the doorman, the user and password fields and the Sign in button.">
+        </li>
+      </ul>
     </section>
 
     <section class="servicos" id="servicos" aria-labelledby="servicos-titulo">
@@ -337,9 +331,11 @@ app=&gt;</code></pre>
     <section class="mais" aria-labelledby="mais-titulo">
       <h2 id="mais-titulo">And the little things that make a difference</h2>
       <ul class="mais-lista">
-        <li>
-          <h3>From the terminal</h3>
-          <p>A PowerShell module talks to the running app, with the same rules as the screens.</p>
+        <li class="mais-largo">
+          <div>
+            <h3>From the terminal</h3>
+            <p>A PowerShell module talks to the running app, with the same rules as the screens.</p>
+          </div>
           <pre class="terminal" aria-label="Example in PowerShell"><code><span class="prompt">PS&gt;</span> New-SeverinoRoute api.sev http://localhost:8080 -Https
 <span class="prompt">PS&gt;</span> Set-SeverinoDns banco.interno 10.0.0.8
 <span class="prompt">PS&gt;</span> Disable-SeverinoRoute -Group meuapp</code></pre>
