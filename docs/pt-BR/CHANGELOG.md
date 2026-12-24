@@ -8,6 +8,10 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e
 
 ## [Unreleased]
 
+## [0.9.0-rc.1] - 2026-12-23
+
+Uma versão candidata, para experimentar antes da 0.9.0 final. O app oferece a final quando ela sair.
+
 ### Adicionado
 
 - A saúde da rota também olha as respostas: três erros do servidor seguidos mostram a rota como **Respondendo com erro 500**, em vez de verde. Vale também para portas HTTP de serviços.
@@ -157,7 +161,8 @@ Primeira versão publicada.
 - Instalador para Windows 10 e 11, 64 bits.
 - Site em <https://lucassm02.github.io/severino/>, em inglês e em português, com vídeo de apresentação e imagens para redes sociais.
 
-[Unreleased]: https://github.com/lucassm02/severino/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/lucassm02/severino/compare/v0.9.0-rc.1...HEAD
+[0.9.0-rc.1]: https://github.com/lucassm02/severino/compare/v0.8.0...v0.9.0-rc.1
 [0.8.0]: https://github.com/lucassm02/severino/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/lucassm02/severino/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/lucassm02/severino/compare/v0.6.0...v0.7.0
